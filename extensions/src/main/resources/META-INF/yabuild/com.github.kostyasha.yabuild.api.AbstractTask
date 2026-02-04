@@ -1,0 +1,15 @@
+com.github.kostyasha.yabuild.tasks.EmptyTask
+com.github.kostyasha.yabuild.tasks.HelloWorldTask
+com.github.kostyasha.yabuild.tasks.OutputStringTask
+com.github.kostyasha.yabuild.tasks.PrintAllTasksTask
+com.github.kostyasha.yabuild.tasks.PrintInputTask
+com.github.kostyasha.yabuild.tasks.ScriptedTask
+com.github.kostyasha.yabuild.tasks.TextTask
+com.github.kostyasha.yabuild.tasks.ZipTask
+com.github.kostyasha.yabuild.tasks.idea.IdeaModuleTask
+com.github.kostyasha.yabuild.tasks.java.IsolationMode
+com.github.kostyasha.yabuild.tasks.java.JarTask
+com.github.kostyasha.yabuild.tasks.java.JavaBinaryTask
+com.github.kostyasha.yabuild.tasks.java.JavaLibraryTask
+com.github.kostyasha.yabuild.tasks.java.JavacTask
+com.github.kostyasha.yabuild.tasks.java.SyncTask

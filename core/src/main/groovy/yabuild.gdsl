@@ -1,0 +1,169 @@
+import java.util.logging.FileHandler
+import java.util.logging.Level
+import java.util.logging.Logger
+import java.util.logging.SimpleFormatter
+
+
+import com.intellij.psi.*
+import com.intellij.psi.search.GlobalSearchScope
+import com.intellij.psi.util.*
+
+mport org.jetbrains.plugins.groovy.lang.psi.api.statements.expressions.GrCommandArgumentList
+import org.jetbrains.plugins.groovy.lang.psi.impl.statements.arguments.GrArgumentListImpl
+import org.jetbrains.plugins.groovy.lang.psi.impl.statements.expressions.GrReferenceExpressionImpl
+import org.jetbrains.plugins.groovy.lang.psi.impl.statements.expressions.path.GrMethodCallExpressionImpl
+import org.jetbrains.plugins.groovy.lang.psi.util.GroovyPropertyUtils
+
+
+// method:
+// `name`, `type`, `isStatic`,`params`, `doc`, `docUrl`,
+// `constructor`,`bindsTo`,`containingClass`,
+
+
+//The global script scope
+//import com.intellij.openapi.diagnostic.Logger
+//
+//def log = Logger.getInstance("my-psi")
+
+
+//tasksSpecClass = findClass('com.github.kostyasha.yabuild.dsl.TasksSpec')
+
+class Helper {
+    static def LOG = Logger.getLogger("my.gdsl.log")
+    static
+    {
+        LOG.setLevel(Level.ALL) //as needed
+        def fh = new FileHandler("my-gdsl.log");
+        LOG.addHandler(fh);
+        SimpleFormatter formatter = new SimpleFormatter();
+        fh.setFormatter(formatter);
+//        BasicConfigurator.configure new FileAppender( new PatternLayout( "%5p[%d] %c %m%n\n" ), "my-gdsl.log" )
+    }
+}
+
+Helper.LOG.info("start logger")
+
+def ctx = context(
+//        pathRegexp: "yabuild_module.groovy"
+        scope: scriptScope(name: "yabuild_module.groovy")
+)
+contributor(ctx) {
+    delegatesTo(findClass('com.github.kostyasha.yabuild.dsl.ModuleSpec'))
+//    property(name: 'tasks',
+//            type: 'com.github.kostyasha.yabuild.dsl.TasksSpec',
+//            doc: 'test')
+}
+
+
+//synchronized Collection<GrMethodCallExpressionImpl> getTaskClass(PsiClass pageCls) {
+//    PsiField content = pageCls.findFieldByName("taskClass", true)
+//    if (!content) return []
+//
+//    content.initializer.navigationElement.children
+//            .findAll { it instanceof GrMethodCallExpressionImpl }
+//            .collect { (GrMethodCallExpressionImpl)it }
+//}
+
+def cl = context(ctype: "groovy.lang.Closure", scope: closureScope(isArg: true))
+//def cl = context(ctype: 'com.github.kostyasha.yabuild.dsl.TasksSpec',
+//        scope: closureScope(isArg: true))
+contributor(cl, {
+    def call = enclosingCall("register")
+    if (call != null) {
+        def argList = PsiTreeUtil.getChildOfType(call, GrArgumentListImpl)
+
+        if (argList.allArguments.length == 1) {
+            Helper.LOG.info("call3: 1 argument: " + argList.text)
+
+        } else if (argList.allArguments.length == 2) {
+            Helper.LOG.info("call3: 2 arguments: " + argList.text)
+            method(name: 'products',
+            type: 'ProductsProvider',
+            doc: "Returns ProductsProvider. ")
+
+
+            Helper.LOG.info("call3: argList: " + argList.text)
+            def classRef = argList.allArguments[1].reference
+            if (classRef != null) {
+                def resClass = classRef.resolve()
+                if (resClass != null) {
+                    Helper.LOG.info("call3 resClass: " + resClass.qualifiedName)
+                    delegatesTo(resClass)
+                }
+            }
+//            Helper.LOG.info("call3 argList: " + argList.allArguments[1].reference.canonicalText)
+        }
+//        def method = call.bind()
+//        Helper.LOG.info("call3 currentMethod" + method.argumentsList)
+    }
+})
+
+////Steps that require a tasks context
+//def tasksCtx = context(ctype: 'com.github.kostyasha.yabuild.dsl.TasksSpec')
+//contributor(tasksCtx) {
+//    def call = enclosingCall("register")
+//
+//    Helper.LOG.info(call.argumentList)
+//    method(name: 'register',
+//            type: 'TaskInstance',
+//            params: [taskName: 'String', taskClass: 'Class', body: 'Closure'],
+//            doc: "Returns TaskInstance. it's not a real task, it's only definition of a future task")
+//
+//    Helper.LOG.info("call2  enclosingCall" + call)
+//    if (call != null) {
+//        Helper.LOG.info("call2 " + call.argumentList)
+//    }
+//}
+
+
+//def closures = context(scope: closureScope())
+//contributor(closures) {
+//    // What things can be inside a pipeline
+//    call = enclosingCall("register")
+//    Helper.LOG.info("call " + call)
+//
+//    if (call != null) {
+//        Helper.LOG.info("call " + call.properties)
+//
+////        def currentMethod = call.bind()
+////        def clazz = currentMethod?.containingClass
+////        final def clazzName = clazz?.qualName?.toUpperCase()
+////        if ((clazzName?.contains("PGROUP")) || (clazzName?.contains("ACTORS"))) {
+////
+////        }
+////        Helper.LOG.info("call " + call)
+////
+////        def taskClass = call.arguments.find { it.type.className == "Class" }
+////        if (taskClass.class.name.equals('com.github.kostyasha.yabuild.tasks.ScriptedTask')) {
+////            delegatesTo(findClass('com.github.kostyasha.yabuild.tasks.ScriptedTask'))
+////        }
+//
+////        def argList = PsiTreeUtil.getChildOfType(call, TasksSpec)
+////        def taskClass = argList.namedArguments.find { it.labelName == "taskClass" }
+////        if (taskClass?.name?.endsWith("ScriptedTask")) {
+////            delegatesTo(findClass(ScriptedTask))
+////        }
+//
+////            it.getArgumentList().getExpressions()
+////        parameters = method.getParameterList().getParameters()
+////        log.info("test")
+////        p('TEST')
+//
+////        classType?.fields?.each {
+////            if (it.hasAnnotation("groovy.lang.Delegate")) {
+////                delegatesTo(it.classType)
+////            }
+////        }
+//    }
+//}
+
+
+def project_ctx = context(
+        scope: scriptScope(name: "yabuild_project.groovy")
+)
+contributor(project_ctx) {
+    delegatesTo(findClass('com.github.kostyasha.yabuild.dsl.ProjectSpec'))
+//    property(name: 'tasks',
+//            type: 'com.github.kostyasha.yabuild.dsl.TasksSpec',
+//            doc: 'test')
+}

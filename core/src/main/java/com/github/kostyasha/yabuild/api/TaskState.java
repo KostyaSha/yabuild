@@ -1,0 +1,66 @@
+package com.github.kostyasha.yabuild.api;
+
+import com.github.kostyasha.yabuild.api.io.Product;
+
+import java.io.Serial;
+import java.io.Serializable;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.Map;
+
+public class TaskState implements Serializable {
+    @Serial
+    private static final long serialVersionUID = 1L;
+
+    Integer taskVersion;
+
+    final Map<String, Object> inputs = new HashMap<>();
+
+    Object output;
+
+    public Integer getTaskVersion() {
+        return taskVersion;
+    }
+
+    public void setTaskVersion(int taskVersion) {
+        this.taskVersion = taskVersion;
+    }
+
+    public Object getInput(String fieldName) {
+        return inputs.get(fieldName);
+    }
+
+    public void putInput(String fieldName, Object value) {
+        inputs.put(fieldName, value);
+    }
+
+    public void putOutput(Object output) {
+        this.output = output;
+    }
+
+    public Object getOutput() {
+        return output;
+    }
+
+    /**
+     * Verify that output files was not modified locally between runs.
+     */
+    public ChangeStatus getOutputChangeStatus() {
+        if (output instanceof Collection cl) {
+            for (Object o : cl) {
+                if (o instanceof Product pr) {
+                    if (!pr.getSrcFile().exists()) {
+                        // fast check
+                        // file deleted
+                        return ChangeStatus.CHANGED;
+                    }
+                    if (pr.isChanged()) {
+                        return ChangeStatus.CHANGED;
+                    }
+                }
+            }
+        }
+        // TODO review logic
+        return ChangeStatus.UPTODATE;
+    }
+}

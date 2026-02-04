@@ -1,0 +1,69 @@
+package com.github.kostyasha.yabuild.plugins.module.config;
+
+import com.github.kostyasha.yabuild.plugins.yaml_config.ConfigurationUtils;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+
+import static com.github.kostyasha.yabuild.plugins.yaml_config.ConfigurationUtils.deepResolve;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.Map;
+import java.util.stream.Stream;
+
+
+public class ConfigurationMergeTest {
+
+
+    @Nested
+    public class DeepMergeMaps {
+        @Test
+        public void test1() {
+            String target =
+                    """
+                    
+                    """;
+
+
+        }
+    }
+
+    @Nested
+    public class DeepResolve {
+
+        @Nested
+        public class Str1 {
+            String myStr = """
+                    base:
+                      key: base
+                    debug:
+                      extends: base
+                      key: debug
+                    release:
+                      extends: debug
+                      key: release
+                    prof2:
+                      extends: [base, debug, release]
+                    """;
+
+            private static Stream<Arguments> inputs() {
+                return Stream.of(
+                        Arguments.of("base", "base"),
+                        Arguments.of("debug", "debug"),
+                        Arguments.of("release", "release"),
+                        Arguments.of("prof2", "release")
+                );
+            }
+
+            @ParameterizedTest
+            @MethodSource("inputs")
+            public void testM(String profile, String value ) {
+                Map<String, Object> loaded = ConfigurationUtils.readYaml(myStr);
+                final Map<String, Object> base = deepResolve(loaded, profile);
+                assertThat(base).containsEntry("key", value);
+            }
+        }
+    }
+}
