@@ -1,0 +1,8 @@
+---
+description: YABuild project guidance
+globs:
+  - "**/*"
+alwaysApply: true
+---
+
+Follow the repository guidance in `AGENTS.md`.
