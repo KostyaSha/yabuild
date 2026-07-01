@@ -93,6 +93,7 @@ public class Project {
 
     public static final String PROJECT_FILE = "yabuild_project.groovy";
     public static final String MODULE_FILE = "yabuild_module.groovy";
+    public static final String KOTLIN_MODULE_FILE = "yabuild_module.kts";
 
     public static final String PROJECT_TMPDIR = ".prjyabuild";
     public static final String MODULE_TMPDIR = ".yabuild";
@@ -384,7 +385,7 @@ public class Project {
             registerNamedService(named, clazz);
         }
 
-        if (file(MODULE_FILE).exists()) {
+        if (file(MODULE_FILE).exists() || file(KOTLIN_MODULE_FILE).exists()) {
             // auto add parent module
             if (!projectSpec.getIncludeModules().contains("")) {
                 projectSpec.getIncludeModules().add("");

@@ -159,6 +159,19 @@ public class ProjectTest {
     }
 
     @Test
+    public void kotlinDsl() throws YABuildException, IOException {
+        final Project project = new Project(prepareProject("kotlin_dsl"));
+        project.loadProject();
+        final BuildPlan buildPlan = project.startTask("//:second");
+
+        assertThat(buildPlan.getResult())
+                .isEqualTo(TaskResult.SUCCESS);
+        BuildOrderAssert.assertThat(buildPlan.getBuildOrder())
+                .orderByPaths(asList("//:first", "//:second"))
+                .allResults(TaskResult.SUCCESS);
+    }
+
+    @Test
     public void dependsModify() throws YABuildException, IOException {
         final Project project = new Project(prepareProject("dependson_modify"));
         project.loadProject();

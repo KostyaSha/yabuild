@@ -3,6 +3,7 @@ package com.github.kostyasha.yabuild.api.module;
 import com.github.kostyasha.yabuild.api.Project;
 import com.github.kostyasha.yabuild.dsl.ModuleSpec;
 import com.github.kostyasha.yabuild.dsl.TasksLineNumberRemember;
+import com.github.kostyasha.yabuild.dsl.kts.YabuildDsl;
 import com.github.kostyasha.yabuild.exceptions.YABuildException;
 import com.github.kostyasha.yabuild.tasks.ScriptedTask;
 import com.github.kostyasha.yabuild.utils.TaskPathResolver;
@@ -23,6 +24,7 @@ import java.io.IOException;
 import java.util.List;
 
 import static com.github.kostyasha.yabuild.api.Project.MODULE_FILE;
+import static com.github.kostyasha.yabuild.api.Project.KOTLIN_MODULE_FILE;
 
 //import static com.github.kostyasha.yabuild.api.Project.PREIMPORTED;
 
@@ -56,6 +58,10 @@ public abstract class ModulesSpecLoader {
     public abstract void loadAllModules(List<String> loadPaths) throws YABuildException;
 
     public ModuleSpec parseModule(File path, Module module, boolean cacheable, ClassLoader classLoader) throws YABuildException {
+        if (path.getName().endsWith(".kts")) {
+            return YabuildDsl.runModuleScript(path, module, this);
+        }
+
         DelegatingScript script = null;
         final Binding binding = new Binding();
         module.fillBinding(binding);
@@ -121,6 +127,9 @@ public abstract class ModulesSpecLoader {
 
         final File projectFile = getProject().dir(modulePath);
         File loadFile = new File(projectFile, MODULE_FILE);
+        if (!loadFile.exists()) {
+            loadFile = new File(projectFile, KOTLIN_MODULE_FILE);
+        }
 
         loadToModule(loadFile, module);
 
