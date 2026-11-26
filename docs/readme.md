@@ -66,3 +66,22 @@ module {
 ```
 
 Run the pipeline with `build //app:build`. When both DSL modules are installed, each included module can use its own configuration language.
+
+## JVM JAR tasks
+
+`JvmJarTask` compiles Java, Kotlin, or mixed sources and packages the classes
+with resources. Configure `sources` with source files or directories, and
+`resources` with directories whose contents go at the root of the JAR.
+Use `classpath` for library paths, `classpathFile` for a platform-separated
+classpath file, or `moduleJars` for products from other tasks. Declare the
+tasks in `moduleJars` with `depends` as well.
+
+Kotlin compilation requires `kotlinCompilerClasspath` or
+`kotlinCompilerClasspathFile`. Set `release` to the target Java release
+as a string. It defaults to `"17"`. Use `javaHome`, `javaOptions`, and
+`kotlinOptions` to select the JDK and pass compiler arguments.
+
+`FatJarTask` merges JARs from `moduleJars`, `archives`, or `classpathFile`.
+Set `jarName` for the output filename, `mainClass` for a runnable JAR, and
+`manifestAttributes` for additional manifest entries. Both tasks resolve
+relative input paths from the module directory.

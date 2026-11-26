@@ -1,12 +1,16 @@
 import com.github.kostyasha.yabuild.dsl.kts.YabuildDsl.module
+import com.github.kostyasha.yabuild.tasks.jvm.JvmJarTask
 
 module {
     tasks {
-        registerFromJar("jar", "//:buildTools", "selfbuild.BuildTasks\$ModuleJar") {
+        register("jar", JvmJarTask::class) {
+            property("sources", listOf("src/main/kotlin"))
+            property("resources", listOf("src/main/resources"))
+            property("classpathFile", "target/yabuild/runtime.classpath")
+            property("kotlinCompilerClasspathFile", "target/yabuild/runtime.classpath")
             val jars = listOf("//core:jar")
             depends(jars)
             property("moduleJars", jars)
-            property("kotlin", true)
         }
     }
 }
