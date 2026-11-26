@@ -2,7 +2,8 @@ package com.github.kostyasha.yabuild.build;
 
 import com.github.kostyasha.yabuild.api.ChangeStatus;
 import com.github.kostyasha.yabuild.api.AbstractTask;
-import com.github.kostyasha.yabuild.api.TaskParent;
+import com.github.kostyasha.yabuild.logging.BuildEvent;
+import com.github.kostyasha.yabuild.logging.BuildLogger;
 import com.github.kostyasha.yabuild.api.TaskResult;
 import com.github.kostyasha.yabuild.api.TaskState;
 import com.github.kostyasha.yabuild.api.TaskVersionStrategy;
@@ -21,11 +22,6 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.List;
 import java.util.Map;
-
-import static com.diogonunes.jcolor.Ansi.colorize;
-import static com.diogonunes.jcolor.Attribute.BLUE_TEXT;
-import static com.diogonunes.jcolor.Attribute.BOLD;
-import static com.diogonunes.jcolor.Attribute.GREEN_TEXT;
 
 public class DefaultTaskExecutor extends TaskExecutor {
     private static final Logger log = LoggerFactory.getLogger(DefaultTaskExecutor.class);
@@ -46,7 +42,6 @@ public class DefaultTaskExecutor extends TaskExecutor {
         });
     }
 
-    private boolean logging = true;
     private boolean explain;
 
     public void setExplain(boolean explain) {
@@ -55,10 +50,10 @@ public class DefaultTaskExecutor extends TaskExecutor {
 
     @Override
     public void execTask(AbstractTask task) throws TaskFailure, InterruptedException {
-        final TaskParent parent = task.getParent();
+        BuildLogger output = task.getModule().getProject().getBuildLogger();
+        String path = task.getFullPath();
         final FieldsInitializer fieldsInitializer = task.getModule().getProject().getFieldsInitializer();
 
-//        if (log.isWarnEnabled()) parent.logln();
         Task annotation = task.getClass().getAnnotation(Task.class);
         if (annotation == null) {
             throw new YABuildException("Task annotation annotation not found");
@@ -66,20 +61,14 @@ public class DefaultTaskExecutor extends TaskExecutor {
 
         try {
             // Only before task execution when all dependencies are built.
+            if (!task.isInTask()) task.progress("Checking inputs");
             fieldsInitializer.initializeFields(task);
+            path = task.getFullPath();
             // we don't need otherProperties anymore
             task.clearOtherProperties();
 
             // resolve unique id  under parent
             task.getTaskId();
-
-//            if (logging) {
-//                String logLine = colorize("> Executing ", BOLD()) + colorize(task.getFullPath(), BOLD(), BLUE_TEXT()) + " " + task.getTaskId();
-//                parent.logln(logLine);
-////                parent.log(colorize("> Executing ", BOLD()));
-////                parent.log(colorize(task.getFullPath(), BOLD(), BLUE_TEXT()));
-////                parent.log(" ", task.getTaskId());
-//            }
 
             // now we can compare previous run and new run.
             List<String> reasons = explain ? new ArrayList<>() : null;
@@ -136,16 +125,7 @@ public class DefaultTaskExecutor extends TaskExecutor {
                 if (explain) reasons.add("Task is configured to always run.");
             }
 
-            if (logging) {
-                String logLine = colorize("> Executing ", BOLD())
-                                 + colorize(task.getFullPath(), BOLD(), BLUE_TEXT())
-                                 + " "
-                                 + task.getTaskId()
-                                 + " "
-                                 + colorize(changeStatus.text, BOLD(), GREEN_TEXT());
-                parent.logln(logLine);
-//                task.logln(colorize(changeStatus.text, BOLD(), GREEN_TEXT()));
-            }
+            task.progress(task.getTaskId() + " " + changeStatus.text);
 
             if (explain) {
                 if (changeStatus.level >= ChangeStatus.UPTODATE.level) {
@@ -174,10 +154,14 @@ public class DefaultTaskExecutor extends TaskExecutor {
                 task.reusePreviousOutput();
             }
         } catch (Throwable t) {
-            log.error("Failed build", t);
             task.setResult(TaskResult.FAIL);
             task.deleteState();
+            output.emit(new BuildEvent.Message(path, "Failed: " + t));
+            log.error("Failed build", t);
             throw new TaskFailure(t);
+        } finally {
+            task.getPrintStream().flush();
+            output.emit(new BuildEvent.Finished(path, task.getResult()));
         }
     }
 

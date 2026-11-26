@@ -23,9 +23,12 @@ class Producer extends AbstractTask {
     @Override boolean isAlwaysRun() { true }
 
     void doBuild() {
+        progress('waiting for peer')
+        log(taskName, ' fragment')
         Signals.bothRunning.countDown()
         Signals.await(Signals.bothRunning)
         Signals.await(taskName == 'fast' ? Signals.localPrepared : Signals.fastPrepared)
+        logln(' complete')
         output = taskName
     }
 }

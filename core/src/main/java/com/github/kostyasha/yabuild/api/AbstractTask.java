@@ -8,6 +8,8 @@ import com.github.kostyasha.yabuild.dsl.TaskSpec;
 import com.github.kostyasha.yabuild.exceptions.YABuildException;
 import com.github.kostyasha.yabuild.utils.PathUtils;
 import com.github.kostyasha.yabuild.utils.ProductUtils;
+import com.github.kostyasha.yabuild.logging.BuildEvent;
+import com.github.kostyasha.yabuild.logging.BuildLoggerKt;
 import groovy.lang.Closure;
 import groovy.lang.DelegatesTo;
 import groovy.transform.NamedParam;
@@ -45,8 +47,7 @@ import java.util.Set;
 @Extension
 public abstract class AbstractTask implements TaskParent {
     private static final Logger log = LoggerFactory.getLogger(AbstractTask.class);
-    private static final String INDENT = " ";
-    private IndentPrintStream printStream = null;
+    private PrintStream printStream;
 
     private final Map<String, Integer> childTasks = new HashMap<>();
 
@@ -297,35 +298,23 @@ public abstract class AbstractTask implements TaskParent {
      */
     @Override
     public void log(Object... obj) {
-        if (parent != null) {
-            parent.log("|");
-            parent.log(obj);
-        } else {
-            module.log(" ");
-            module.log(obj);
-        }
+        getPrintStream().print(Project.joinLogParts(obj));
     }
 
-    /**
-     * Print message into log output with a new line.
-     */
     @Override
     public void logln(Object... obj) {
-        // for task-in-task add lines tree
-        if (parent != null) {
-            parent.log("|");
-            parent.logln(obj);
-        } else {
-            module.log(" ");
-            module.logln(obj);
-        }
+        getPrintStream().println(Project.joinLogParts(obj));
     }
 
-    public PrintStream getPrintStream() {
-        if (this.printStream == null) {
-            this.printStream = new IndentPrintStream(getParent().getPrintStream(), INDENT);
-        }
-        return this.printStream;
+    /** Replace this task's live status, or append a progress line in plain output. */
+    public void progress(String detail) {
+        module.getProject().getBuildLogger().emit(new BuildEvent.Progress(getFullPath(), detail));
+    }
+
+    @Override
+    public synchronized PrintStream getPrintStream() {
+        if (printStream == null) printStream = BuildLoggerKt.logStream(module.getProject().getBuildLogger(), getFullPath());
+        return printStream;
     }
 
     public void saveState(Map<String, String> implementationClasses) throws IOException {

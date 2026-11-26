@@ -50,6 +50,9 @@ import com.github.kostyasha.yabuild.graph.GraphTaskEdge;
 import com.github.kostyasha.yabuild.plugins.project.ProjectPlugin;
 import com.github.kostyasha.yabuild.utils.ExtensionFinder;
 import com.github.kostyasha.yabuild.utils.TaskPathResolver;
+import com.github.kostyasha.yabuild.logging.BuildLogger;
+import com.github.kostyasha.yabuild.logging.BuildLoggerKt;
+import com.github.kostyasha.yabuild.logging.ConsoleBuildLogger;
 import groovy.lang.Binding;
 import groovy.lang.Closure;
 import groovy.lang.GroovyClassLoader;
@@ -66,8 +69,10 @@ import org.slf4j.LoggerFactory;
 import javax.annotation.Nullable;
 import java.io.File;
 import java.io.IOException;
+import java.io.OutputStreamWriter;
 import java.io.PrintStream;
 import java.lang.reflect.InvocationTargetException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -121,6 +126,7 @@ public class Project {
     private final DefaultTaskExecutor taskExecutor;
     private BuildPlanExecutor buildPlanExecutor;
     private final PrintStream printStream;
+    private final BuildLogger buildLogger;
     private final FieldsInitializer fieldsInitializer;
 
 
@@ -213,6 +219,12 @@ public class Project {
     private boolean cacheable = false;
 
     public Project(File projectDir) throws YABuildException {
+        this(projectDir, new ConsoleBuildLogger(new OutputStreamWriter(System.out, StandardCharsets.UTF_8), false));
+    }
+
+    public Project(File projectDir, BuildLogger buildLogger) throws YABuildException {
+        this.buildLogger = buildLogger;
+        this.printStream = BuildLoggerKt.logStream(buildLogger, null);
         final File tmpDir = new File(".yabuild/internal/tmpdir");
         tmpDir.mkdirs();
         System.setProperty("java.io.tmpdir", tmpDir.getAbsolutePath());
@@ -230,7 +242,6 @@ public class Project {
         taskExecutor = new DefaultTaskExecutor(fieldsProcessor);
         buildPlanExecutor = new SequentialBuildPlanExecutor(taskExecutor);
 
-        printStream = new PrintStream(System.out); // TODO close resource!
     }
 
     private void initTaskFieldChanges() {
@@ -315,7 +326,7 @@ public class Project {
 
         final ArrayList<GraphTaskNode> buildOrder = TasksGraph.generateBuildOrder(subGraphForTask);
         if (debug) {
-            TasksGraph.printBuildOrder(buildOrder);
+            TasksGraph.printBuildOrder(buildOrder, printStream);
         }
         // wire dependencies in task instances
         buildOrder.forEach(node -> {
@@ -340,7 +351,7 @@ public class Project {
 
         final ArrayList<GraphTaskNode> buildOrder = TasksGraph.generateBuildOrder(subGraphForTask);
         if (debug) {
-            TasksGraph.printBuildOrder(buildOrder);
+            TasksGraph.printBuildOrder(buildOrder, printStream);
         }
         // wire dependencies in task instances
         buildOrder.forEach(node -> {
@@ -469,20 +480,25 @@ public class Project {
     }
 
     public void logln(Object... objects) {
-        for (Object s : objects) {
-            printStream.print(s);
-        }
-        printStream.println();
+        printStream.println(joinLogParts(objects));
     }
 
     public void log(Object... objects) {
-        for (Object s : objects) {
-            printStream.print(s);
-        }
+        printStream.print(joinLogParts(objects));
+    }
+
+    public static String joinLogParts(Object... parts) {
+        StringBuilder text = new StringBuilder();
+        for (Object part : parts) text.append(part);
+        return text.toString();
     }
 
     public PrintStream getPrintStream() {
-        return new PrintStream(printStream);
+        return printStream;
+    }
+
+    public BuildLogger getBuildLogger() {
+        return buildLogger;
     }
 
     public BuildPlanExecutor getBuildPlanExecutor() {

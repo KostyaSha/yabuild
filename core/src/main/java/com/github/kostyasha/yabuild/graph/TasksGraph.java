@@ -170,9 +170,13 @@ public class TasksGraph {
 
     // "exporters"
     public static void printBuildOrder(List<GraphTaskNode> tasksOrder) {
-        System.out.println("Execution order:");
+        printBuildOrder(tasksOrder, System.out);
+    }
+
+    public static void printBuildOrder(List<GraphTaskNode> tasksOrder, java.io.PrintStream out) {
+        out.println("Execution order:");
         for (GraphTaskNode task : tasksOrder) {
-            System.out.println(" -> " + task.getFullPath());
+            out.println(" -> " + task.getFullPath());
         }
     }
 

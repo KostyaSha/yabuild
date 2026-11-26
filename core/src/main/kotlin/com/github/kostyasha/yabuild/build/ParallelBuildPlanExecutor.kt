@@ -1,6 +1,7 @@
 package com.github.kostyasha.yabuild.build
 
 import com.github.kostyasha.yabuild.api.TaskResult
+import com.github.kostyasha.yabuild.logging.BuildEvent
 import org.slf4j.LoggerFactory
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ExecutionException
@@ -52,9 +53,14 @@ class ParallelBuildPlanExecutor(taskExecutor: TaskExecutor, private val jobs: In
                 val producers = input.producers().map { finished.getValue(it.fullPath) }
                 after(producers).thenRunAsync({
                     try {
+                        task.progress("Preparing input '${input.fieldName()}'")
                         input.bind().run()
+                        task.module.project.buildLogger.emit(BuildEvent.InputPrepared(task.fullPath, input.fieldName()))
                     } catch (e: Throwable) {
                         task.result = TaskResult.FAIL
+                        val logger = task.module.project.buildLogger
+                        logger.emit(BuildEvent.Message(task.fullPath, "Failed to prepare '${input.fieldName()}': $e"))
+                        logger.emit(BuildEvent.Finished(task.fullPath, TaskResult.FAIL))
                         throw IllegalStateException("Preparing '${input.fieldName()}' of ${task.fullPath}", e)
                     }
                 }, preparation)

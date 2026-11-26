@@ -41,7 +41,7 @@ class ImplementationClassesTest {
         String changed = build(project, jar);
         assertThat(changed).contains("first CHANGED", "second CHANGED", "independent UP-TO DATE", "manual UP-TO DATE", "all UP-TO DATE");
         assertThat(changed.lines().map(String::trim)
-                .filter("Implementation class 'library.Shared': checksum changed."::equals).count()).isEqualTo(2);
+                .filter(line -> line.endsWith("Implementation class 'library.Shared': checksum changed.")).count()).isEqualTo(2);
         assertThat(Files.readString(project.resolve(".yabuild/first/value"))).isEqualTo("two");
         assertThat(Files.readString(project.resolve(".yabuild/second/value"))).isEqualTo("two");
         assertThat(Files.readString(project.resolve(".yabuild/manual/value"))).isEqualTo("one");
@@ -126,7 +126,7 @@ class ImplementationClassesTest {
         String changed = build(project, jar);
         assertThat(changed).contains("first CHANGED", "second CHANGED", "independent UP-TO DATE", "manual UP-TO DATE");
         assertThat(changed.lines().map(String::trim)
-                .filter("Implementation class 'library.Shared': checksum changed."::equals).count()).isEqualTo(2);
+                .filter(line -> line.endsWith("Implementation class 'library.Shared': checksum changed.")).count()).isEqualTo(2);
 
         Files.writeString(module, original);
         assertThat(build(project, jar)).contains("first CHANGED", "second UP-TO DATE",
