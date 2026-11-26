@@ -1,6 +1,5 @@
 package com.github.kostyasha.yabuild.utils
 
-import com.github.kostyasha.yabuild.exceptions.YABuildException
 import java.io.BufferedReader
 import java.io.IOException
 import java.io.InputStreamReader
@@ -27,12 +26,10 @@ object ExtensionFinder {
             while (configs.hasMoreElements()) {
                 val url = configs.nextElement()
                 for (clName in parse(url)) {
-                    val aClass = classLoader.loadClass(clName)
-                    //                    if (aClass instanceof Class<T>) {
-                    classes.add(aClass as Class<T>)
-                    //                    } else {
-//                        throw new YABuildException("Class " + clName + " is not a subclass of " + cl);
-//                    }
+                    // The task registry also supplies Groovy DSL imports such as IsolationMode.
+                    @Suppress("UNCHECKED_CAST")
+                    val type = classLoader.loadClass(clName) as Class<out T>
+                    classes.add(type)
                 }
             }
         } catch (e: IOException) {

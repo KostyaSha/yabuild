@@ -24,7 +24,9 @@ open class ListStringToStringsProviderTransform : FieldTransform<StringsProvider
 
     @Throws(YABuildException::class)
     override fun transform(task: AbstractTask, obj: Any): StringsProvider {
-        val strings = obj as MutableList<String>?
+        // canTransform checks the element types. Keep the original list in the provider.
+        @Suppress("UNCHECKED_CAST")
+        val strings = obj as MutableList<String>
         return StringsProvider.newStringsProvider(strings)
     }
 }

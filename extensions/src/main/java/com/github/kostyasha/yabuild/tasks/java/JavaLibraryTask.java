@@ -157,7 +157,7 @@ public class JavaLibraryTask extends AbstractTask {
                 new HashSet<>(), tag, filter);
     }
 
-    public static Set<Product> transitiveInternal(Set<Object> deps,
+    public static Set<Product> transitiveInternal(Set<?> deps,
                                                   Set<Product> transitive,
                                                   String tag,
                                                   Object filter)
@@ -172,7 +172,7 @@ public class JavaLibraryTask extends AbstractTask {
             transitive.add(dep);
 
             if (dep.getMeta().containsKey(tag)) {
-                final Set<Object> d = (Set<Object>) dep.getMeta().get(tag);
+                final Set<?> d = (Set<?>) dep.getMeta().get(tag);
 
                 transitiveInternal(d, transitive, tag, null);
             }

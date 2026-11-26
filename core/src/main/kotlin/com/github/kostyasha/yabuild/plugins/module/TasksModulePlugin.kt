@@ -368,10 +368,10 @@ open class TasksModulePlugin(name: String?, module: Module, moduleRegistry: Modu
             input: MutableMap<String, Any?>,
             closure: Any
         ): TaskInstance {
-            val taskName = input.get("taskName") as String
-            val taskClass = input.get("taskClass") as Class<T>
+            val taskName = input["taskName"] as String
+            val taskClass = (input["taskClass"] as Class<*>).asSubclass(AbstractTask::class.java)
 
-            return register<T>(taskName, taskClass, closure)
+            return register(taskName, taskClass, closure)
         }
 
         /**

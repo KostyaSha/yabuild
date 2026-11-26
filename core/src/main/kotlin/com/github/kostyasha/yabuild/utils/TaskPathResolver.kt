@@ -57,13 +57,7 @@ object TaskPathResolver {
 
     @JvmStatic
     fun normalizeToAbsolutePath(path: String): String {
-        var tmp = path
-
-        if (path.endsWith("/")) {
-            while (tmp.endsWith("/")) {
-                tmp = StringUtils.removeEnd(tmp, "/")
-            }
-        }
+        val tmp = path.trimEnd('/')
 
         if (tmp.startsWith("//")) {
             return tmp

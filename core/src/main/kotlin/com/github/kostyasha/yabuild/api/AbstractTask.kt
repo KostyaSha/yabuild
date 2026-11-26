@@ -417,7 +417,7 @@ abstract class AbstractTask : TaskParent {
         input: MutableMap<String, Any?>,
         body: Any?
     ): Any? {
-        val taskClass = input.get("taskClass") as Class<out AbstractTask>
+        val taskClass = (input["taskClass"] as Class<*>).asSubclass(AbstractTask::class.java)
         return callTask(taskClass, body)
     }
 

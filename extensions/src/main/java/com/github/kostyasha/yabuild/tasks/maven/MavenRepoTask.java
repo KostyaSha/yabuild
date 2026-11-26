@@ -6,7 +6,6 @@ import com.github.kostyasha.yabuild.api.Output;
 import com.github.kostyasha.yabuild.api.io.Product;
 import com.github.kostyasha.yabuild.dsl.Task;
 import com.github.kostyasha.yabuild.exceptions.YABuildException;
-import org.apache.commons.lang3.StringUtils;
 
 import java.io.IOException;
 import java.net.URI;
@@ -55,7 +54,9 @@ public class MavenRepoTask extends AbstractTask {
 
     private void download(HttpClient client, MavenArtifact artifact, Path path)
             throws IOException, InterruptedException {
-        var uri = URI.create(StringUtils.removeEnd(mavenRepo.getUrl(), "/") + "/" + artifact.getPath());
+        var baseUrl = mavenRepo.getUrl();
+        var separator = baseUrl.endsWith("/") ? "" : "/";
+        var uri = URI.create(baseUrl + separator + artifact.getPath());
         var request = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(60)).GET().build();
         var response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
         try (var body = response.body()) {
