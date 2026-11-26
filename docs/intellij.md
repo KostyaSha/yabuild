@@ -14,6 +14,23 @@ When a task fails, double-click its error in the **Build** tree to open the DSL 
 
 After loading the task list, click ▶ in the editor gutter next to a Groovy or Kotlin task declaration to choose **Run** or **Debug** with the current **Jobs** setting. The menu also works in included scripts. If one line registers several tasks, each task has its own pair of actions labeled with its full path. With **Auto Sync** off, click **Sync** after editing a script to refresh its buttons.
 
+## Edit YABuild scripts
+
+IntelliJ recognizes `yabuild_project.groovy`, `yabuild_module.groovy`,
+`yabuild_project.kts`, and `yabuild_module.kts` as YABuild files. The editor
+highlights their syntax and lets YABuild report script errors when you sync or
+build. Other Groovy and Kotlin files keep their usual file associations.
+
+Use **Basic Completion** for DSL commands, task inputs, built-in task classes,
+and task paths in calls such as `depends(...)`. Use **Go to Declaration** on
+a task path to open its registration. **Sync** supplies the paths and
+locations of tasks from other modules and included scripts.
+
+**Quick Documentation** shows Javadoc for Java task classes and inputs when
+their sources are available, including Java tasks bundled with YABuild. It
+also describes the built-in DSL commands and the inputs to `jvmJar` and
+`fatJar`.
+
 ## Build the ZIP
 
 Run the Maven wrapper from the repository root. Set `idea.home` to the IDEA installation containing `lib/`, and `idea.javac` to a compiler that can read its platform classes. For example, on macOS:
