@@ -4,7 +4,7 @@ import com.github.kostyasha.yabuild.api.AbstractTask
 import com.github.kostyasha.yabuild.api.ChangeStatus
 import com.github.kostyasha.yabuild.api.Input
 import com.github.kostyasha.yabuild.api.io.field.change.FieldChange
-import com.github.kostyasha.yabuild.exceptions.FieldProcessorException
+import com.github.kostyasha.yabuild.exceptions.inputFailure
 import com.github.kostyasha.yabuild.exceptions.YABuildException
 import java.lang.reflect.Field
 import java.util.function.Consumer
@@ -47,7 +47,7 @@ open class SequientialFieldsProcessor(fieldChanges: MutableSet<FieldChange>) : F
         try {
             fieldObject = FieldUtils.readField(field, task, true)
         } catch (e: IllegalAccessException) {
-            throw FieldProcessorException(e)
+            throw task.inputFailure(field, null, "Could not read the input", e)
         }
         val previousState = task.getPreviousState()
         var oldValue: Any? = null
@@ -56,7 +56,7 @@ open class SequientialFieldsProcessor(fieldChanges: MutableSet<FieldChange>) : F
         }
         // uninitalised field
         if (fieldObject == null) {
-            check(optional) { "Field '" + fieldName + "' is null and not optional!" }
+            if (!optional) throw task.inputFailure(field, null, "Required input was not set")
             if (ignoreChangeStatus) {
                 return ChangeStatus.IGNORE
             }
@@ -69,7 +69,11 @@ open class SequientialFieldsProcessor(fieldChanges: MutableSet<FieldChange>) : F
             }
         }
 
-        return getChangeStatus(fieldObject, oldValue, fieldName, explain)
+        return try {
+            getChangeStatus(fieldObject, oldValue, fieldName, explain)
+        } catch (e: Exception) {
+            throw task.inputFailure(field, fieldObject, "Could not check the input", e)
+        }
     }
 
     @Throws(YABuildException::class)

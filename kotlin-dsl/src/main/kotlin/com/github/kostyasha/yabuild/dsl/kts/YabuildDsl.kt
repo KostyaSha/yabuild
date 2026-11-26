@@ -2,7 +2,6 @@ package com.github.kostyasha.yabuild.dsl.kts
 
 import com.github.kostyasha.yabuild.api.isolation.ClassLoadingPolicy
 import com.github.kostyasha.yabuild.api.AbstractTask
-import com.github.kostyasha.yabuild.api.Input
 import com.github.kostyasha.yabuild.api.TaskInstance
 import com.github.kostyasha.yabuild.api.module.Module
 import com.github.kostyasha.yabuild.api.module.ModulesSpecLoader
@@ -29,7 +28,6 @@ import kotlin.script.experimental.jvm.baseClassLoader
 import kotlin.script.experimental.jvm.dependenciesFromClassloader
 import kotlin.script.experimental.jvm.jvm
 import kotlin.script.experimental.jvmhost.BasicJvmScriptingHost
-import org.apache.commons.lang3.reflect.FieldUtils
 
 private val scriptCaller = StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE)
 
@@ -154,7 +152,7 @@ class TasksDsl internal constructor(private val module: Module) {
         action: TypedTaskDsl<T>.() -> Unit = {}
     ): TaskInstance {
         return configure(module.tasksPlugin.DSL.register(name, taskClass)) { spec ->
-            TypedTaskDsl(module, spec, taskClass).action()
+            TypedTaskDsl<T>(module, spec).action()
         }
     }
 
@@ -238,14 +236,10 @@ open class TaskDsl internal constructor(
 
 class TypedTaskDsl<T : AbstractTask> internal constructor(
     module: Module,
-    taskSpec: TaskSpec,
-    private val taskClass: Class<T>
+    private val taskSpec: TaskSpec
 ) : TaskDsl(module, taskSpec) {
     /** Records a typed input on the task spec for binding when the task executes. */
     infix fun <V> KMutableProperty1<in T, V>.setTo(value: V & Any) {
-        require(FieldUtils.getField(taskClass, name, true)?.isAnnotationPresent(Input::class.java) == true) {
-            "'$name' is not an @Input field on ${taskClass.name}"
-        }
-        property(name, value)
+        taskSpec.setTypedInput(name, value)
     }
 }

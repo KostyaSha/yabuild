@@ -1,5 +1,6 @@
 package com.github.kostyasha.yabuild.dsl
 
+import com.github.kostyasha.yabuild.api.Input
 import com.github.kostyasha.yabuild.api.TaskInstance
 import com.github.kostyasha.yabuild.api.TaskInstancesDependency
 import com.github.kostyasha.yabuild.api.TaskPath
@@ -12,8 +13,11 @@ import com.github.kostyasha.yabuild.api.isolation.ClassLoadingPolicy
 import com.github.kostyasha.yabuild.api.isolation.withContextLoader
 import com.github.kostyasha.yabuild.api.module.Module
 import com.github.kostyasha.yabuild.exceptions.YABuildException
+import com.github.kostyasha.yabuild.exceptions.inputFailure
+import java.lang.reflect.Field
 import java.util.ArrayList
 import java.util.Arrays
+import org.apache.commons.lang3.reflect.FieldUtils
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
@@ -116,7 +120,8 @@ open class TaskSpec(taskInstance: TaskInstance) : GroovySpec() {
                 } else if (obj is List<*>) {
                     obj.forEach { dependency -> depends(dependency) }
                 } else {
-                    throw IllegalArgumentException("Unknown task dependency '" + obj + "' type: " + obj!!.javaClass)
+                    throw inputFailure(taskInstance.fullPath, taskInstance.declaration, "depends", null, obj,
+                        expected = "a task path, task reference, or list of dependencies")
                 }
             }
     }
@@ -145,9 +150,26 @@ open class TaskSpec(taskInstance: TaskInstance) : GroovySpec() {
      */
     override fun propertyMissing(name: String, value: Any?) {
         // wouldn't work correct when property is defined in user's custom TaskSpec.
-        contributeDepends(value)
+        try {
+            contributeDepends(value)
+        } catch (e: Exception) {
+            throw inputFailure(taskInstance.fullPath, taskInstance.declaration, name, inputField(name), value,
+                "Could not determine input dependencies", e)
+        }
         super.propertyMissing(name, value)
     }
+
+    /** Validate a typed assignment while the task registration is still being configured. */
+    fun setTypedInput(name: String, value: Any?) {
+        if (inputField(name) == null) {
+            throw inputFailure(taskInstance.fullPath, taskInstance.declaration, name, null, value)
+        }
+        propertyMissing(name, value)
+    }
+
+    private fun inputField(name: String): Field? =
+        taskInstance.taskClass?.takeIf { name.isNotBlank() }?.let { FieldUtils.getField(it, name, true) }
+            ?.takeIf { it.isAnnotationPresent(Input::class.java) }
 
     /**
      * access to plugin

@@ -8,7 +8,9 @@ import com.github.kostyasha.yabuild.api.io.InputProvider
 import com.github.kostyasha.yabuild.api.io.ProductsProvider
 import com.github.kostyasha.yabuild.api.io.field.FieldsInitializer.InputPreparation
 import com.github.kostyasha.yabuild.api.io.field.transform.FieldTransform
+import com.github.kostyasha.yabuild.exceptions.TaskInputException
 import com.github.kostyasha.yabuild.exceptions.YABuildException
+import com.github.kostyasha.yabuild.exceptions.inputFailure
 import java.lang.reflect.Field
 import java.util.ArrayList
 import org.apache.commons.lang3.reflect.FieldUtils
@@ -48,13 +50,17 @@ open class SequentialFieldsInitializer(
         val inputs: MutableList<InputPreparation> = ArrayList()
         properties.forEach { (name: String?, value: Any?) ->
             val producers: MutableList<TaskInstance> = ArrayList()
-            val field = FieldUtils.getField(task.javaClass, name, true)
-            if (field == null || !field.isAnnotationPresent(Input::class.java)) return@forEach
-            val expandsFilePaths = ProductsProvider::class.java.isAssignableFrom(field.getType())
-            if (collectProducers(value, producers, expandsFilePaths)) {
+            val field = inputField(task, name) ?: return@forEach
+            val expandsFilePaths = ProductsProvider::class.java.isAssignableFrom(field.type)
+            val ready = try {
+                collectProducers(value, producers, expandsFilePaths)
+            } catch (e: Exception) {
+                throw task.inputFailure(field, value, "Could not determine input dependencies", e)
+            }
+            if (ready) {
                 inputs.add(
                     InputPreparation(
-                        name!!,
+                        field.name,
                         java.util.List.copyOf<TaskInstance>(producers),
                         Runnable { bind(task, name, value) })
                 )
@@ -63,69 +69,50 @@ open class SequentialFieldsInitializer(
         return inputs
     }
 
+    private fun inputField(task: AbstractTask, name: String?): Field? =
+        name?.takeIf { it.isNotBlank() }?.let { FieldUtils.getField(task.javaClass, it, true) }
+            ?.takeIf { it.isAnnotationPresent(Input::class.java) }
+
     private fun bind(task: AbstractTask, name: String?, value: Any?) {
-        if (value == null) throw YABuildException("Field '" + name + "' has null value")
-        val field = FieldUtils.getField(task.javaClass, name, true)
-        check(!(field == null || !field.isAnnotationPresent(Input::class.java))) { "Unknown field: '" + name + "' for task: '" + task.taskName + "'" }
-        if (value is InputProvider<*>) value.onTaskInitialize()
-        val result = tryTransform(task, value, field.getType(), name)
+        val field = inputField(task, name)
+            ?: throw inputFailure(task.getFullPath(), task.declaration, name, null, value)
+        if (value == null) throw task.inputFailure(field, null, "Configured input is null")
         try {
-            FieldUtils.writeField(field, task, result, true)
-        } catch (e: IllegalAccessException) {
-            throw YABuildException(e)
+            if (value is InputProvider<*>) value.onTaskInitialize()
+            FieldUtils.writeField(field, task, tryTransform(task, field, value), true)
+        } catch (e: TaskInputException) {
+            throw e
+        } catch (e: Exception) {
+            throw task.inputFailure(field, value, "Could not bind the input", e)
         }
     }
 
-    @Throws(YABuildException::class)
-    private fun tryTransform(
-        task: AbstractTask,
-        value: Any,
-        targetClass: Class<*>,
-        fieldName: String?
-    ): Any {
-        // transform single object
-        var value = value
-        var tryTransform = true
-        while (tryTransform) {
-            tryTransform = false
-
-            for (transformer in transformers) {
-                try {
-                    if (transformer.canTransform(value, targetClass)) {
-                        val newValue: Any? = transformer.transform(task, value)
-                        if (newValue == null) {
-                            log.error(
-                                "Field '{}' transformed '{}' -> '{}'.", fieldName, value.javaClass.getName(),
-                                newValue
-                            )
-                            break
-                        } else {
-                            log.debug(
-                                "Field '{}' transformed '{}' -> '{}'.", fieldName, value.javaClass.getName(),
-                                newValue.javaClass.getName()
-                            )
-                        }
-                        value = newValue
-                        // i.e. TaskInstance is converted to Object from @Output,
-                        // then it may be converted to required field.
-                        if (value.javaClass != targetClass) {
-                            tryTransform = true
-                        }
-                        break
-                    }
-                } catch (t: Throwable) {
-                    log.error("Transform query failed for '" + fieldName + "'.")
-                    throw t
-                }
+    private fun tryTransform(task: AbstractTask, field: Field, original: Any): Any {
+        val targetClass = field.type
+        val source = (original as? TaskInstance)?.fullPath
+        var value = original
+        var transformedToNull = false
+        while (true) {
+            val transformed = try {
+                val transformer = transformers.firstOrNull { it.canTransform(value, targetClass) } ?: break
+                transformer.transform(task, value)
+            } catch (e: Exception) {
+                val reason = if (source == null) "Could not transform the input" else "Could not transform the output of '$source'"
+                throw task.inputFailure(field, value, reason, e)
             }
+            log.debug("Field '{}' transformed '{}' -> '{}'.", field.name, value.javaClass.name,
+                transformed?.javaClass?.name)
+            if (transformed == null) {
+                transformedToNull = true
+                break
+            }
+            value = transformed
+            if (value.javaClass == targetClass) break
         }
 
         if (!targetClass.isAssignableFrom(value.javaClass)) {
-            throw YABuildException(
-                "Can't transform field '" + fieldName +
-                        "' from class '" + value.javaClass.getName() +
-                        "' to class '" + targetClass.getName() + "'"
-            )
+            throw task.inputFailure(field, if (transformedToNull) null else value,
+                source?.let { "Value came from task '$it'" })
         }
         return value
     }

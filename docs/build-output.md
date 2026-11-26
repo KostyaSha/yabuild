@@ -10,4 +10,15 @@ When a DSL task fails, the diagnostic includes its task path, the file and line 
 [//:package] Failed (declared at scripts/archive.groovy:12): java.lang.IllegalStateException: archive missing
 ```
 
+Input errors show the field, its declared type, and the received value and
+runtime type. When a builder or converter fails, the diagnostic also includes
+the cause. The same message appears in JSON Lines events and plain logs.
+
+```text
+[//app:package] Failed (declared at app/yabuild_module.groovy:12): Input 'name' expected java.lang.String, received false (java.lang.Boolean)
+```
+
+Values and exception details for inputs marked `serializable = false` are
+redacted. Missing required inputs are reported as `null`.
+
 For embedded builds, pass a Kotlin `BuildLogger` to `Project(projectDir, logger)` to receive typed events from either scheduler. Its `emit` method can be called by multiple workers concurrently.

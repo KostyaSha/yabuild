@@ -5,6 +5,8 @@ import com.github.kostyasha.yabuild.api.SelectableTestTask
 import com.github.kostyasha.yabuild.api.TaskResult
 import com.github.kostyasha.yabuild.build.BuildPlan
 import com.github.kostyasha.yabuild.build.ParallelBuildPlanExecutor
+import com.github.kostyasha.yabuild.build.failureEvent
+import com.github.kostyasha.yabuild.exceptions.taskInputCause
 import com.github.kostyasha.yabuild.logging.BuildEvent
 import com.github.kostyasha.yabuild.logging.BuildConsoleAppender
 import com.github.kostyasha.yabuild.logging.BuildEventWriter
@@ -123,6 +125,10 @@ open class BuildCmd : Callable<Int> {
                 if (plan.result != TaskResult.FAIL) return CommandLine.ExitCode.OK
                 logger.emit(BuildEvent.Message(null, "Build failed!", isError = true))
             } catch (e: java.lang.RuntimeException) {
+                e.taskInputCause()?.let {
+                    logger.emit(it.failureEvent())
+                    return CommandLine.ExitCode.SOFTWARE
+                }
                 logger.emit(BuildEvent.Message(null, "Build failed: $e", isError = true))
                 throw e
             } finally {

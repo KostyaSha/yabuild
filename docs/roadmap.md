@@ -8,7 +8,6 @@
 ## Open work
 
 - Allow one YABuild project to include another project.
-- Expand diagnostics for task input and builder configuration errors.
 - Make `Product` paths relative to their module so saved build state can move with the project.
 - Decide whether generated JAR metadata should retain dependency information.
 - Add plugin hooks for build lifecycle events such as build failure.

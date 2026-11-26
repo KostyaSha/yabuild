@@ -12,6 +12,7 @@ import com.github.kostyasha.yabuild.api.isolation.withContextLoader
 import com.github.kostyasha.yabuild.dsl.Task
 import com.github.kostyasha.yabuild.exceptions.TaskFailure
 import com.github.kostyasha.yabuild.exceptions.YABuildException
+import com.github.kostyasha.yabuild.exceptions.taskInputCause
 import com.github.kostyasha.yabuild.logging.BuildEvent
 import java.io.IOException
 import java.nio.file.Files
@@ -167,7 +168,8 @@ open class DefaultTaskExecutor(fieldsProcessor: FieldsProcessor) : TaskExecutor(
             task.setResult(TaskResult.FAIL)
             task.deleteState()
             output.emit(task.failureMessage(t))
-            log.error("Failed build", t)
+            if (t.taskInputCause() == null) log.error("Failed build", t)
+            else log.debug("Input check failed", t)
             throw TaskFailure(t)
         } finally {
             task.getPrintStream().flush()
