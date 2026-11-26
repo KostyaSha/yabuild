@@ -4,6 +4,11 @@
 
 Projects share downloaded release artifacts under `~/.yabuild/cache/maven/<repo-id>/`. Each repository URL gets its own subdirectory so repositories with the same ID can serve different files. YABuild checks cached files before reusing them and downloads missing or damaged entries again. Set the task's `cacheDirectory` input to use another location. Snapshot artifacts use the task's local directory so one project's refresh does not change another project's files.
 
+Run `./mvnw -Pdist-cache-it verify` to check the shared cache end to end. The
+integration test runs `//:dist` in two fresh source copies with the same temporary
+home. The first build downloads from Maven Central. The second uses a local proxy
+that rejects HTTPS connections and verifies that the cached JARs are reused.
+
 A project can keep coordinates in `libs.versions.toml` at its root. The catalog also accepts `gradle/libs.versions.toml` when the root file is absent. Library aliases can use coordinates directly, an inline `module`, or separate `group` and `name` fields. Bundles list library aliases in classpath order.
 
 ```toml
