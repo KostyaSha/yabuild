@@ -47,6 +47,10 @@ class DistMavenCacheIT {
         Map<Path, CachedJar> downloaded = cachedJars(cache);
         assertThat(downloaded).isNotEmpty();
         assertThat(centralRequests(coldLog)).isEqualTo(downloaded.size());
+        try (var files = Files.walk(cache)) {
+            assertThat(files.filter(path -> path.toString().endsWith(".pom")))
+                    .as("POMs cached while building from locks").isEmpty();
+        }
 
         var executor = Executors.newSingleThreadExecutor();
         try (var proxy = new ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"))) {
@@ -68,7 +72,8 @@ class DistMavenCacheIT {
 
     private static Path copySources(Path source, Path destination) throws IOException {
         Files.createDirectory(destination);
-        for (String file : List.of("yabuild_project.kts", "yabuild_module.kts", "libs.versions.toml", "README.md", "LICENSE")) {
+        for (String file : List.of("yabuild_project.kts", "yabuild_module.kts", "libs.versions.toml",
+                "runtime-deps.lock", "test-deps.lock", "README.md", "LICENSE")) {
             Files.copy(source.resolve(file), destination.resolve(file));
         }
         copyTree(source.resolve("docs"), destination.resolve("docs"));

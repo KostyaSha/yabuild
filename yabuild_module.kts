@@ -11,13 +11,25 @@ val libs = plugins.named("libs", DependencyCatalog::class.java)
 
 tasks {
     val runtimeDependencies = listOf("extensions", "core", "groovy", "kotlin").flatMap { libs.bundle(it) }
-    register("runtime-deps", MavenRepoTask::class) {
-        MavenRepoTask::artifacts setTo runtimeDependencies
-        MavenRepoTask::resolution setTo MavenResolution.TRANSITIVE
+    val dependencySets = mapOf(
+        "runtime" to runtimeDependencies,
+        "test" to (runtimeDependencies + libs.bundle("test"))
+    )
+    for ((name, coordinates) in dependencySets) {
+        val lockFile = "$name-deps.lock"
+        register("$name-deps", MavenRepoTask::class) {
+            MavenRepoTask::artifacts setTo coordinates
+            MavenRepoTask::resolution setTo MavenResolution.LOCKED
+            MavenRepoTask::lockFile setTo lockFile
+        }
+        register("update-$name-deps-lock", MavenRepoTask::class) {
+            MavenRepoTask::artifacts setTo coordinates
+            MavenRepoTask::resolution setTo MavenResolution.TRANSITIVE
+            MavenRepoTask::lockFile setTo lockFile
+        }
     }
-    register("test-deps", MavenRepoTask::class) {
-        MavenRepoTask::artifacts setTo (runtimeDependencies + libs.bundle("test"))
-        MavenRepoTask::resolution setTo MavenResolution.TRANSITIVE
+    register("update-dependency-locks", EmptyTask::class) {
+        depends(dependencySets.keys.map { "update-$it-deps-lock" })
     }
 
     register("docs", ZipTask::class) {
