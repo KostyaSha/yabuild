@@ -63,8 +63,8 @@ public final class JUnitWorker {
             }
             return;
         }
-        request.configurationParameter("junit.platform.output.capture.stdout", "true")
-                .configurationParameter("junit.platform.output.capture.stderr", "true");
+        request.configurationParameter("junit.platform.output.capture.stdout", "false")
+                .configurationParameter("junit.platform.output.capture.stderr", "false");
         if (!args[2].isEmpty()) {
             String parallelism = args[2];
             request.configurationParameter("junit.jupiter.execution.parallel.enabled", "true")
@@ -76,8 +76,14 @@ public final class JUnitWorker {
         }
         var summary = new SummaryGeneratingListener();
         var listener = new JUnitEventListener(Path.of(System.getProperty(ForkedTestRunner.EVENT_FILE_PROPERTY)));
+        var stdout = System.out;
+        var stderr = System.err;
+        listener.captureOutput();
         try (var session = LauncherFactory.openSession()) {
             session.getLauncher().execute(request.build(), listener, summary);
+        } finally {
+            System.setOut(stdout);
+            System.setErr(stderr);
         }
         var result = summary.getSummary();
         var writer = new PrintWriter(System.out, true);

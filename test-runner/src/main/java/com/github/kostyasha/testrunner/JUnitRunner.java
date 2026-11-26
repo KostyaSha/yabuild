@@ -198,7 +198,8 @@ public final class JUnitRunner {
     private static void writeWorker(Path path) throws IOException {
         try (var jar = new JarOutputStream(Files.newOutputStream(path))) {
             // Build tools may embed this library in a fat JAR. Only the worker classes belong in the test JVM.
-            for (String type : List.of("JUnitWorker", "JUnitEventListener", "TestEvent", "TestEvent$Kind", "TestEventFile")) {
+            for (String type : List.of("JUnitWorker", "JUnitEventListener", "JUnitEventListener$Scope",
+                    "JUnitEventListener$CaptureStream", "TestEvent", "TestEvent$Kind", "TestEventFile")) {
                 String resource = PACKAGE + type + ".class";
                 jar.putNextEntry(new JarEntry(resource));
                 try (var bytes = Objects.requireNonNull(JUnitRunner.class.getResourceAsStream("/" + resource), resource)) {

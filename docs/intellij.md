@@ -14,7 +14,7 @@ Right-click a task and choose **Run** or **Debug**. The same actions are availab
 
 When a task fails, double-click its error in the **Build** tree to open the DSL file at the registration line. For a task registered through `include`, this opens the included script.
 
-When a YABuild task starts JUnit, expand that task in **Build** to see its test tree. Select a test to see its captured stdout, stderr, and failure stack trace. The same run is available in the **Run** tool window. Output from background threads is available in the build root in **Build**. If you use a wrapper, point it to a YABuild CLI that emits test events.
+When a YABuild task starts JUnit, expand that task in **Build** to see its test tree. Select a test to see its captured stdout, stderr, and failure stack trace. Threads created by the test share its log while the test is active. Output from threads without a test context, including existing thread pools, appears in the test task's log. The same run is available in the **Run** tool window. If you use a wrapper, point it to a YABuild CLI that emits test events.
 
 After a build finishes, right-click an individual test in **Build** and choose **Rerun Test**. YABuild runs the test with the current sources and shows its output in a new build. Build dependencies use their normal cache checks. If you use a wrapper, its CLI must support `build --test-id ID //module:task`.
 

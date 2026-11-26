@@ -73,7 +73,11 @@ internal fun runJUnit(
     var error: String? = null
     try {
         val events = Consumer<TestEvent> { event ->
-            if (reportsTests) logger.emit(event.toBuildEvent(task))
+            if (reportsTests) {
+                logger.emit(event.toBuildEvent(task))
+            } else if (event.kind() == TestEvent.Kind.OUTPUT) {
+                logger.emit(BuildEvent.Message(task, event.value().removeSuffix("\n"), isError = event.extra() == "stderr"))
+            }
         }
         val output = Consumer<String> { line -> logger.emit(BuildEvent.Message(task, line)) }
         val executable = File(java).toPath()

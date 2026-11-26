@@ -44,9 +44,11 @@ class JUnitTaskTest {
                 import org.junit.jupiter.api.Test;
 
                 class ExampleTest {
-                    @Test void passes() {
+                    @Test void passes() throws InterruptedException {
                         System.out.println("вывод [one]|");
-                        System.out.println("second line");
+                        var child = new Thread(() -> System.out.println("child output"));
+                        child.start();
+                        child.join();
                     }
                     @Test void fails() {
                         System.err.print("only in fails");
@@ -72,7 +74,7 @@ class JUnitTaskTest {
             records.put(record.path("kind").asText() + ":" + record.path("name").asText(), record);
         }
         var output = records.get("OUTPUT:passes()");
-        assertThat(output.path("text").asText()).contains("вывод [one]|", "second line");
+        assertThat(output.path("text").asText()).contains("вывод [one]|", "child output");
         assertThat(output.path("stderr").asBoolean()).isFalse();
         var failedOutput = records.get("OUTPUT:fails()");
         var failure = records.get("FAILED:fails()");
@@ -84,8 +86,66 @@ class JUnitTaskTest {
         assertThat(records.get("SKIPPED:skipped()").path("text").asText()).isEqualTo("skipped on purpose");
         assertThat(records.get("FINISHED:passes()").path("durationMillis").isNumber()).isTrue();
         assertThat(records).containsKeys("RUN_STARTED:", "RUN_FINISHED:");
-        assertThat(taskLog.toString()).contains("only in fails", "вывод [one]|", "1 tests failed", "1 tests successful");
-        assertThat(Files.readString(log)).containsOnlyOnce("only in fails").containsOnlyOnce("вывод [one]|");
+        assertThat(taskLog.toString()).contains("1 tests failed", "1 tests successful")
+                .doesNotContain("only in fails", "вывод [one]|", "child output");
+        assertThat(Files.readString(log)).containsOnlyOnce("only in fails").containsOnlyOnce("вывод [one]|")
+                .containsOnlyOnce("child output");
+    }
+
+    @Test
+    void keepsLongOutputWithItsTestAndRoutesLateChildOutputToTheTask(@TestResources(subdir = "projects/junit")
+            @TempDir(factory = TempDirResourcesFactory.class) Path project) throws IOException {
+        writeClasspath(project);
+        Files.writeString(project.resolve("src/test/java/ExampleTest.java"), """
+                import java.util.concurrent.CountDownLatch;
+                import org.junit.jupiter.api.*;
+
+                @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
+                class ExampleTest {
+                    static final CountDownLatch secondStarted = new CountDownLatch(1);
+                    static Thread child;
+
+                    @Test @Order(1) void first() {
+                        System.out.print("x".repeat(8191) + "😀" + "y".repeat(9000));
+                        child = new Thread(() -> {
+                            try {
+                                secondStarted.await();
+                                System.err.println("late child output");
+                            } catch (InterruptedException ex) {
+                                Thread.currentThread().interrupt();
+                            }
+                        });
+                        child.setDaemon(true);
+                        child.start();
+                    }
+
+                    @Test @Order(2) void second() throws InterruptedException {
+                        secondStarted.countDown();
+                        child.join();
+                        System.err.println("second test output");
+                    }
+                }
+                """);
+        var events = project.resolve("tests.jsonl");
+        assertThat(CLI.getCommandLine().execute("build", "-p", project.toString(),
+                "--events-file", events.toString(), "//:test")).isZero();
+        var mapper = new ObjectMapper();
+        var first = new StringBuilder();
+        var second = new StringBuilder();
+        var messages = new StringBuilder();
+        for (String line : Files.readAllLines(events)) {
+            var record = mapper.readTree(line);
+            var text = record.path("text").asText();
+            if (record.path("type").asText().equals("message")) {
+                messages.append(text).append('\n');
+            } else if (record.path("kind").asText().equals("OUTPUT")) {
+                if (record.path("name").asText().equals("first()")) first.append(text);
+                if (record.path("name").asText().equals("second()")) second.append(text);
+            }
+        }
+        assertThat(first.toString()).isEqualTo("x".repeat(8191) + "😀" + "y".repeat(9000));
+        assertThat(second.toString()).isEqualTo("second test output\n");
+        assertThat(messages.toString()).containsOnlyOnce("late child output").doesNotContain("second test output");
     }
 
     @Test
