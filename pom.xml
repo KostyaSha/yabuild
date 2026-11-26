@@ -126,6 +126,11 @@
 
     <profiles>
         <profile>
+            <id>idea-plugin</id>
+            <activation><property><name>idea.home</name></property></activation>
+            <modules><module>idea-plugin</module></modules>
+        </profile>
+        <profile>
             <id>skip-unit-tests</id>
             <build>
                 <plugins>

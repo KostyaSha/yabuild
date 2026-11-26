@@ -6,10 +6,13 @@ import com.github.kostyasha.yabuild.build.BuildPlan
 import com.github.kostyasha.yabuild.build.ParallelBuildPlanExecutor
 import com.github.kostyasha.yabuild.logging.BuildEvent
 import com.github.kostyasha.yabuild.logging.BuildConsoleAppender
+import com.github.kostyasha.yabuild.logging.BuildEventWriter
+import com.github.kostyasha.yabuild.logging.BuildLogger
 import com.github.kostyasha.yabuild.logging.ConsoleBuildLogger
 import com.github.kostyasha.yabuild.logging.ConsoleMode
 import java.io.File
 import java.io.OutputStreamWriter
+import java.io.Writer
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
@@ -45,6 +48,9 @@ open class BuildCmd : Callable<Int> {
     )
     private var logFile: Path? = null
 
+    @CommandLine.Option(names = ["--events-file"], paramLabel = "PATH", description = ["Stream build events as UTF-8 JSON Lines to this file"])
+    private var eventsFile: Path? = null
+
     @CommandLine.Spec
     private lateinit var spec: CommandLine.Model.CommandSpec
 
@@ -61,37 +67,53 @@ open class BuildCmd : Callable<Int> {
             StandardOpenOption.CREATE, StandardOpenOption.APPEND
         )
         writer.use { file ->
-            ConsoleBuildLogger(
-                OutputStreamWriter(System.out, StandardCharsets.UTF_8),
-                interactive,
-                file
-            ).use { logger ->
-                BuildConsoleAppender.bind(logger).use { diagnostics ->
-                    val project =
-                        Project(File(projectPath).absoluteFile, logger)
-                    project.logln("Running task: ", taskPath)
-                    if (jobs > 1) project.setBuildPlanExecutor(
-                        ParallelBuildPlanExecutor(
-                            project.taskExecutor,
-                            jobs
-                        )
-                    )
-                    project.taskExecutor.setExplain(explain)
-                    try {
-                        project.loadProject()
-                        val plan: BuildPlan = project.startTask(taskPath)
-                        if (plan.result != TaskResult.FAIL) return CommandLine.ExitCode.OK
-                        logger.emit(BuildEvent.Message(null, "Build failed!", isError = true))
-                    } catch (e: java.lang.RuntimeException) {
-                        logger.emit(BuildEvent.Message(null, "Build failed: $e", isError = true))
-                        throw e
-                    } finally {
-                        project.printStream.flush()
-                        project.close()
-                    }
-                    return CommandLine.ExitCode.SOFTWARE
+            val eventsPath = eventsFile
+            if (eventsPath == null) {
+                ConsoleBuildLogger(OutputStreamWriter(System.out, StandardCharsets.UTF_8), interactive, file).use {
+                    return build(it)
                 }
             }
+            if (file != null && Files.exists(eventsPath) && Files.isSameFile(logFile, eventsPath)) {
+                throw CommandLine.ParameterException(spec.commandLine(), "--events-file and --log-file must use separate files")
+            }
+            Files.newBufferedWriter(eventsPath).use { stream ->
+                val events = BuildEventWriter(stream)
+                if (file == null) return build(events)
+                ConsoleBuildLogger(Writer.nullWriter(), false, file).use { plain ->
+                    return build { event ->
+                        events.emit(event)
+                        plain.emit(event)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun build(logger: BuildLogger): Int {
+        BuildConsoleAppender.bind(logger).use {
+            val project =
+                Project(File(projectPath).absoluteFile, logger)
+            project.logln("Running task: ", taskPath)
+            if (jobs > 1) project.setBuildPlanExecutor(
+                ParallelBuildPlanExecutor(
+                    project.taskExecutor,
+                    jobs
+                )
+            )
+            project.taskExecutor.setExplain(explain)
+            try {
+                project.loadProject()
+                val plan: BuildPlan = project.startTask(taskPath)
+                if (plan.result != TaskResult.FAIL) return CommandLine.ExitCode.OK
+                logger.emit(BuildEvent.Message(null, "Build failed!", isError = true))
+            } catch (e: java.lang.RuntimeException) {
+                logger.emit(BuildEvent.Message(null, "Build failed: $e", isError = true))
+                throw e
+            } finally {
+                project.printStream.flush()
+                project.close()
+            }
+            return CommandLine.ExitCode.SOFTWARE
         }
     }
 }

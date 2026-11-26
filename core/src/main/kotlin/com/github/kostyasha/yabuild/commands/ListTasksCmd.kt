@@ -1,9 +1,49 @@
 package com.github.kostyasha.yabuild.commands
 
+import com.github.kostyasha.yabuild.api.Project
+import com.github.kostyasha.yabuild.logging.BuildConsoleAppender
+import com.github.kostyasha.yabuild.logging.BuildEventWriter
+import com.github.kostyasha.yabuild.logging.BuildLogger
+import com.github.kostyasha.yabuild.logging.ConsoleBuildLogger
+import java.io.File
+import java.io.OutputStreamWriter
+import java.nio.file.Files
+import java.nio.file.Path
 import picocli.CommandLine
 
-@CommandLine.Command(name = "list", description = ["List tasks"])
+@CommandLine.Command(name = "list", mixinStandardHelpOptions = true, description = ["List tasks"])
 open class ListTasksCmd : Runnable {
+    @CommandLine.Option(names = ["-p", "--projectPath"], description = ["Project root"])
+    private var projectPath = ""
+
+    @CommandLine.Option(names = ["--events-file"], paramLabel = "PATH", description = ["Write the task list and diagnostics as UTF-8 JSON Lines"])
+    private var eventsFile: Path? = null
+
+    @CommandLine.Spec
+    private lateinit var spec: CommandLine.Model.CommandSpec
+
     override fun run() {
+        val path = eventsFile
+        if (path == null) {
+            ConsoleBuildLogger(OutputStreamWriter(System.err, Charsets.UTF_8), false).use { logger ->
+                paths(logger).forEach(spec.commandLine().out::println)
+            }
+        } else {
+            Files.newBufferedWriter(path).use { stream ->
+                val events = BuildEventWriter(stream)
+                events.tasks(paths(events))
+            }
+        }
+    }
+
+    private fun paths(logger: BuildLogger): List<String> = BuildConsoleAppender.bind(logger).use {
+        val project = Project(File(projectPath).absoluteFile, logger)
+        try {
+            project.loadProject()
+            project.mGraph.graph.vertexSet().map { it.fullPath }.sorted()
+        } finally {
+            project.printStream.flush()
+            project.close()
+        }
     }
 }

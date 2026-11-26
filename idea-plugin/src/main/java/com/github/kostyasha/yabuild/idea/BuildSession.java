@@ -1,0 +1,99 @@
+package com.github.kostyasha.yabuild.idea;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.intellij.build.DefaultBuildDescriptor;
+import com.intellij.build.BuildViewManager;
+import com.intellij.build.progress.BuildProgress;
+import com.intellij.build.progress.BuildProgressDescriptor;
+import com.intellij.build.progress.BuildProgressDescriptorImpl;
+import com.intellij.execution.process.ProcessOutputType;
+import com.intellij.openapi.project.Project;
+
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+final class BuildSession {
+    private final BuildProgress<BuildProgressDescriptor> root;
+    private final Map<String, BuildProgress<?>> active = new HashMap<>();
+    private boolean header;
+    private List<String> paths;
+
+    BuildSession(Project project, Path directory, String title, boolean loading) {
+        var descriptor = new DefaultBuildDescriptor(new Object(), title, directory.toString(), System.currentTimeMillis());
+        descriptor.setActivateToolWindowWhenAdded(!loading);
+        descriptor.setActivateToolWindowWhenFailed(true);
+        root = BuildViewManager.createBuildProgress(project).start(new BuildProgressDescriptorImpl(descriptor));
+    }
+
+    void event(String line) throws IOException {
+        JsonObject record = JsonParser.parseString(line).getAsJsonObject();
+        String type = record.get("type").getAsString();
+        if (!header) {
+            if (!type.equals("protocol") || record.get("version").getAsInt() != 1) {
+                throw new IOException("Unsupported YABuild event protocol");
+            }
+            header = true;
+            return;
+        }
+        JsonElement task = record.get("task");
+        String path = task == null || task.isJsonNull() ? null : task.getAsString();
+        switch (type) {
+            case "tasks" -> {
+                paths = new ArrayList<>();
+                for (JsonElement item : record.getAsJsonArray("paths")) paths.add(item.getAsString());
+            }
+            case "message" -> {
+                var node = path == null ? root : task(path);
+                node.output(record.get("text").getAsString() + "\n", ProcessOutputType.STDOUT);
+            }
+            case "progress" -> task(path).progress(path + "  " + record.get("detail").getAsString());
+            case "inputPrepared" -> task(path).output("Prepared input '" + record.get("field").getAsString() + "'\n",
+                    ProcessOutputType.STDOUT);
+            case "finished" -> {
+                var node = task(path);
+                String result = record.get("result").getAsString();
+                String title = path + "  " + result;
+                long now = System.currentTimeMillis();
+                switch (result) {
+                    case "SUCCESS", "UPTODATE" -> node.finish(now, result.equals("UPTODATE"), title);
+                    case "FAIL" -> node.fail(now, title);
+                    default -> throw new IOException("Unknown task result: " + result);
+                }
+                active.remove(path);
+            }
+        }
+    }
+
+    private BuildProgress<?> task(String path) throws IOException {
+        if (path == null) throw new IOException("Missing task path in YABuild event");
+        return active.computeIfAbsent(path, root::startChildProgress);
+    }
+
+    void output(String text, ProcessOutputType stream) {
+        root.output(text, stream);
+    }
+
+    List<String> complete(boolean loading) throws IOException {
+        if (!header || (loading && paths == null) || !active.isEmpty()) {
+            throw new IOException("Incomplete YABuild event stream");
+        }
+        root.finish();
+        return paths;
+    }
+
+    void abort(String error) {
+        active.forEach((path, node) -> node.cancel(System.currentTimeMillis(), path));
+        if (error == null) {
+            root.cancel();
+        } else {
+            root.output(error + "\n", ProcessOutputType.STDERR);
+            root.fail(System.currentTimeMillis(), error);
+        }
+    }
+}
