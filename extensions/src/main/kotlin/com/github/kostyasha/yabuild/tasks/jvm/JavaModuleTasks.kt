@@ -18,14 +18,27 @@ private val conventionalMain = SourceScope(
     "main", SourceScopeKind.MAIN, listOf("src/main/java"), listOf("src/main/kotlin"), listOf("src/main/resources")
 )
 
-private fun Module.mainSources(scope: String?): SourceScope =
-    if (scope != null) sourceScope(scope) else sourceScopes["main"] ?: conventionalMain
+internal val conventionalTest = SourceScope(
+    "test", SourceScopeKind.TEST, listOf("src/test/java"), listOf("src/test/kotlin"), listOf("src/test/resources")
+)
+
+private fun Module.javaSources(scope: String?): SourceScope {
+    val name = scope ?: "main"
+    return sourceScopes[name] ?: when (name) {
+        "main" -> conventionalMain
+        "test" -> conventionalTest
+        else -> sourceScope(name)
+    }
+}
 
 private fun AbstractTask.products(directory: String): ProductsProvider =
     ProductsBuilder.newProductsBuilder(this).includeDir(directory).productsProvider.build()
 
 @Task(JvmCompileSpec::class, sharedTypes = [JvmSourceTask::class])
 class JvmCompileTask : JvmSourceTask() {
+    @Input(required = false)
+    var mainCompilation: String? = null
+
     @Output
     lateinit var classes: ProductsProvider
 
@@ -34,7 +47,9 @@ class JvmCompileTask : JvmSourceTask() {
     override fun doBuild() {
         val module = getModule()
         val output = dir("classes").absoluteFile.apply { mkdirs() }
-        compileSources(module.dir("").absoluteFile, output, module.mainSources(sourceScope), requireSources = false)
+        val main = mainCompilation?.let { module.getTask(it) as JvmSourceTask }
+        compileSources(module.dir("").absoluteFile, output, module.javaSources(sourceScope), requireSources = false,
+            main = main)
         classes = products("classes")
     }
 }
@@ -55,7 +70,7 @@ class JvmResourcesTask : AbstractTask() {
     override fun doBuild() {
         val module = getModule()
         val output = dir("resources").apply { mkdirs() }
-        (directories ?: module.mainSources(sourceScope).resources)
+        (directories ?: module.javaSources(sourceScope).resources)
             .map(module::dir).filter(File::isDirectory).forEach { it.copyRecursively(output, overwrite = true) }
         resources = products("resources")
     }
@@ -138,7 +153,7 @@ class JvmDocsTask : AbstractTask() {
         val module = getModule()
         val base = module.dir("").absoluteFile
         val compile = module.getTask("javac") as JvmSourceTask
-        val sourceFiles = compile.javaSources(base, module.mainSources(compile.sourceScope))
+        val sourceFiles = compile.javaSources(base, module.javaSources(compile.sourceScope))
         val output = dir("javadoc").absoluteFile.apply { mkdirs() }
         if (sourceFiles.isNotEmpty()) {
             val classpath = (listOf(compile.dir("classes").absoluteFile) + compile.libraries(base))
@@ -147,6 +162,28 @@ class JvmDocsTask : AbstractTask() {
                 "-classpath", classpath) + options + sourceFiles)
         }
         docs = products("javadoc")
+    }
+}
+
+@Task(sharedTypes = [JvmSourceTask::class])
+class JvmModuleTestTask : AbstractTask() {
+    override val isAlwaysRun get() = true
+
+    override fun doBuild() {
+        val module = getModule()
+        val main = module.getTask("javac") as JvmSourceTask
+        val tests = module.getTask("testJavac") as JvmSourceTask
+        val testClasses = tests.dir("classes").absoluteFile
+        if (testClasses.walkTopDown().none { it.isFile && it.extension == "class" }) {
+            logln("No test classes")
+            return
+        }
+        val base = module.dir("").absoluteFile
+        val testResources = requireNotNull(module.getTask("testResources")).dir("resources").absoluteFile
+        val mainResources = requireNotNull(module.getTask("resources")).dir("resources").absoluteFile
+        val classpath = listOf(testResources, mainResources, main.dir("classes").absoluteFile) +
+            tests.libraries(base) + main.libraries(base)
+        runJUnit(module, base, tests.javaHome, testClasses, classpath)
     }
 }
 

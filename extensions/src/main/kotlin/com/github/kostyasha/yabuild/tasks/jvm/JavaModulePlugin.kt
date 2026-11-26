@@ -7,6 +7,7 @@ import com.github.kostyasha.yabuild.api.module.Module
 import com.github.kostyasha.yabuild.dsl.ModulePluginsSpec
 import com.github.kostyasha.yabuild.dsl.TaskSpec
 import com.github.kostyasha.yabuild.plugins.module.ModulePlugin
+import com.github.kostyasha.yabuild.tasks.EmptyTask
 
 class JavaModulePlugin(name: String, module: Module) : ModulePlugin(name, module) {
     override val DSL = JavaPluginSpec(module)
@@ -29,6 +30,20 @@ class JavaPluginSpec internal constructor(module: Module) {
     }
     val docs = tasks.register("docs", JvmDocsTask::class.java).spec<JvmDocsSpec>().apply {
         depends("javac")
+    }
+    val testJavac = tasks.register("testJavac", JvmCompileTask::class.java).spec<JvmCompileSpec>().apply {
+        propertyMissing("mainCompilation", "javac")
+        sourceScope = "test"
+        depends("javac")
+    }
+    val testResources = tasks.register("testResources", JvmResourcesTask::class.java).spec<JvmResourcesSpec>().apply {
+        sourceScope = "test"
+    }
+    val test = tasks.register("test", JvmModuleTestTask::class.java).spec<TaskSpec>().apply {
+        depends("testJavac", "testResources", "resources")
+    }
+    val build = tasks.register("build", EmptyTask::class.java).spec<TaskSpec>().apply {
+        depends("jar", "test")
     }
 
     private inline fun <reified S : TaskSpec> TaskInstance.spec(): S =

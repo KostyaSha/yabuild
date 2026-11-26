@@ -6,9 +6,13 @@ import com.github.kostyasha.yabuild.test.TestResources;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.jar.JarFile;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -28,7 +32,8 @@ class JavaModulePluginTest {
         Path events = project.resolve("events.jsonl");
         assertThat(CLI.getCommandLine().execute("list", "-p", project.toString(), "--events-file", events.toString())).isZero();
         assertThat(Files.readString(events)).doesNotContain("\"type\":\"finished\"");
-        assertThat(Files.readString(events)).contains("\"paths\":[\"//:docs\",\"//:jar\",\"//:javac\",\"//:resources\",\"//:signJar\"]");
+        assertThat(Files.readString(events)).contains("\"paths\":[\"//:build\",\"//:docs\",\"//:jar\",\"//:javac\","
+                + "\"//:resources\",\"//:signJar\",\"//:test\",\"//:testJavac\",\"//:testResources\"]");
 
         assertThat(CLI.getCommandLine().execute("build", "-p", project.toString(), "-j", "2", "//:jar")).isZero();
         Path output = project.resolve(".yabuild");
@@ -51,5 +56,38 @@ class JavaModulePluginTest {
 
         assertThat(CLI.getCommandLine().execute("build", "-p", project.toString(), "//:docs")).isZero();
         assertThat(output.resolve("docs/javadoc/Hello.html")).exists();
+
+        assertThat(run(project, "build")).isZero();
+    }
+
+    @Test
+    void runsTheTestBranchIndependentlyAndIncludesItInBuild(
+            @TestResources(subdir = "projects/java_module_plugin_kotlin")
+            @TempDir(factory = TempDirResourcesFactory.class) Path project) throws Exception {
+        String classpath = System.getProperty("surefire.test.class.path", System.getProperty("java.class.path"));
+        Files.writeString(project.resolve("test.classpath"), Arrays.stream(classpath.split(Pattern.quote(File.pathSeparator)))
+                .filter(entry -> !entry.isEmpty()).map(entry -> Path.of(entry).toAbsolutePath().toString())
+                .collect(Collectors.joining(File.pathSeparator)));
+
+        Path archive = project.resolve(".yabuild/jar/configured.jar");
+        assertThat(run(project, "test")).isZero();
+        assertThat(archive).doesNotExist();
+        assertThat(project.resolve(".yabuild/testJavac/classes/LibraryTest.class")).exists();
+        assertThat(project.resolve(".yabuild/testResources/resources/test-data.txt")).exists();
+
+        assertThat(run(project, "build")).isZero();
+        try (var jar = new JarFile(archive.toFile())) {
+            assertThat(jar.getJarEntry("Library.class")).isNotNull();
+            assertThat(jar.getJarEntry("LibraryTest.class")).isNull();
+            assertThat(jar.getJarEntry("test-data.txt")).isNull();
+        }
+
+        Files.writeString(project.resolve("src/test/resources/test-data.txt"), "unexpected");
+        assertThat(run(project, "jar")).isZero();
+        assertThat(run(project, "build")).isNotZero();
+    }
+
+    private int run(Path project, String task) {
+        return CLI.getCommandLine().execute("build", "-p", project.toString(), "-j", "3", "//:" + task);
     }
 }

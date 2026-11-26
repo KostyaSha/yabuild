@@ -1,8 +1,7 @@
 package com.github.kostyasha.yabuild.tasks.jvm
 
 import com.github.kostyasha.yabuild.api.TaskInstance
-import com.github.kostyasha.yabuild.api.module.SourceScope
-import com.github.kostyasha.yabuild.api.module.SourceScopeKind
+import com.github.kostyasha.yabuild.api.module.Module
 import com.github.kostyasha.yabuild.dsl.Task
 import com.github.kostyasha.yabuild.dsl.kts.TasksDsl
 import com.github.kostyasha.yabuild.exceptions.YABuildException
@@ -27,21 +26,22 @@ class JUnitTask : JvmSourceTask() {
             if (!classes.deleteRecursively()) throw IOException("Cannot clear test classes in $classes")
             Files.createDirectories(classes.toPath())
             compileSources(base, classes, scope, requireSources = true)
-            val classpath = (listOf(classes) + scope.resources.map(base::resolve) + libraries(base))
-                .joinToString(File.pathSeparator) { it.path }
-            runTool(base, "java", listOf(
-                "-ea", "-cp", classpath, "org.junit.platform.console.ConsoleLauncher", "execute",
-                "--disable-banner", "--disable-ansi-colors", "--details=summary", "--fail-if-no-tests",
-                "--include-classname=.*", "--scan-class-path=${classes.path}"
-            ))
         } catch (e: IOException) {
             throw YABuildException("JUnit tests failed in ${module.getPath()}: ${e.message}", e)
         }
+        runJUnit(module, base, javaHome, classes, scope.resources.map(base::resolve) + libraries(base))
     }
+}
 
-    private companion object {
-        val conventionalTest = SourceScope(
-            "test", SourceScopeKind.TEST, listOf("src/test/java"), listOf("src/test/kotlin"), listOf("src/test/resources")
-        )
+internal fun runJUnit(module: Module, base: File, javaHome: String, classes: File, libraries: List<File>) {
+    val classpath = (listOf(classes) + libraries).distinct().joinToString(File.pathSeparator) { it.path }
+    try {
+        runJdkTool(base, javaHome, "java", listOf(
+            "-ea", "-cp", classpath, "org.junit.platform.console.ConsoleLauncher", "execute",
+            "--disable-banner", "--disable-ansi-colors", "--details=summary", "--fail-if-no-tests",
+            "--include-classname=.*", "--scan-class-path=${classes.path}"
+        ))
+    } catch (e: IOException) {
+        throw YABuildException("JUnit tests failed in ${module.getPath()}: ${e.message}", e)
     }
 }

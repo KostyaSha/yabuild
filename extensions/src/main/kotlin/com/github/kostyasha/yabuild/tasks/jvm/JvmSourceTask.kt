@@ -44,18 +44,21 @@ abstract class JvmSourceTask : AbstractTask() {
     @Input(required = false)
     var kotlinOptions: List<String> = emptyList()
 
-    protected fun compileSources(base: File, classes: File, scope: SourceScope?, requireSources: Boolean) {
-        val moduleName = getModule().getName()?.takeIf { it.isNotBlank() } ?: "main"
-        val libraries = listOf(classes) + libraries(base)
-        val compileClasspath = libraries.joinToString(File.pathSeparator) { it.path }
+    protected fun compileSources(
+        base: File, classes: File, scope: SourceScope?, requireSources: Boolean, main: JvmSourceTask? = null
+    ) {
         val javaSources = javaSources(base, scope)
         val kotlinSources = sourceFiles(base, sourceRoots(scope?.kotlin.orEmpty()), "kt")
-        if (requireSources && javaSources.isEmpty() && kotlinSources.isEmpty()) {
-            throw YABuildException("No Java or Kotlin sources found in ${sourceRoots(scope?.sources.orEmpty())}")
+        if (javaSources.isEmpty() && kotlinSources.isEmpty()) {
+            if (requireSources) throw YABuildException("No Java or Kotlin sources found in ${sourceRoots(scope?.sources.orEmpty())}")
+            return
         }
+        val moduleName = getModule().getName()?.takeIf { it.isNotBlank() } ?: "main"
+        val mainClasspath = main?.let { listOf(it.dir("classes").absoluteFile) + it.libraries(base) }.orEmpty()
+        val compileClasspath = (listOf(classes) + libraries(base) + mainClasspath)
+            .distinct().joinToString(File.pathSeparator) { it.path }
         if (kotlinSources.isNotEmpty()) {
-            val compilerClasspath = kotlinCompilerClasspath.map { base.resolve(it) } +
-                kotlinCompilerClasspathFile?.let { getModule().jarClasspath(it) }.orEmpty()
+            val compilerClasspath = compilerLibraries(base).ifEmpty { main?.compilerLibraries(base).orEmpty() }
             if (compilerClasspath.isEmpty()) throw YABuildException("Kotlin sources require a Kotlin compiler classpath")
             runTool(base, "java", listOf("-cp", compilerClasspath.joinToString(File.pathSeparator) { it.path },
                 "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler", "-Xjdk-release=$release", "-no-stdlib", "-no-reflect",
@@ -68,6 +71,10 @@ abstract class JvmSourceTask : AbstractTask() {
             JavacTask.compile(base, base.resolve(javaHome), classes, options, javaSources)
         }
     }
+
+    private fun compilerLibraries(base: File): List<File> =
+        kotlinCompilerClasspath.map { base.resolve(it) } +
+            kotlinCompilerClasspathFile?.let { getModule().jarClasspath(it) }.orEmpty()
 
     internal fun libraries(base: File): List<File> =
         getModule().jarProducts(moduleJars) + classpath.map { base.resolve(it) } +

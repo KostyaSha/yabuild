@@ -129,6 +129,10 @@ javaPlugin.jar.jarName = 'library.jar'
 | `javac` | Configured compilation dependencies | Compiled Java and Kotlin classes |
 | `resources` | | Staged resources |
 | `jar` | `javac`, `resources` | JAR containing the classes and resources |
+| `testJavac` | `javac` | Compiled Java and Kotlin test classes |
+| `testResources` | | Staged test resources |
+| `test` | `testJavac`, `testResources`, `resources` | JUnit Platform test results |
+| `build` | `jar`, `test` | JAR and test results |
 | `docs` | `javac` | Javadoc for Java sources |
 | `signJar` | `jar` | A separate signed JAR |
 
@@ -138,6 +142,16 @@ For Kotlin compilation, set `javac.kotlinCompilerClasspath` or
 `javac.kotlinCompilerClasspathFile` and include the Kotlin libraries on the
 compile classpath. Configure dependencies on other modules with
 `javac.depends(...)` and `javac.moduleJars`.
+
+Run `//module:jar` to package production classes and resources, `//module:test`
+to run the tests against the production classes, or `//module:build` to do both.
+The test branch uses the module's `test` scope or the conventional
+`src/test/java`, `src/test/kotlin`, and `src/test/resources` directories.
+Set `testJavac.classpath`, `testJavac.classpathFile`, or `testJavac.moduleJars`
+to add the JUnit Platform Console Launcher, the test engine, and any other
+test dependencies. Add task-produced libraries to `testJavac.depends(...)`.
+Production libraries are also available to tests. Modules with no compiled
+test classes skip the JUnit launch.
 
 To run `signJar`, set `signJar.keystore` to the module-relative keystore
 path and set `signJar.alias`. Supply the store password through
