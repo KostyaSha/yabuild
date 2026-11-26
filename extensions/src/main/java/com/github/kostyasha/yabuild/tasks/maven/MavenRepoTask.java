@@ -25,7 +25,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 
-@Task(sharedTypes = MavenRepo.class)
+@Task(sharedTypes = {MavenRepo.class, MavenResolution.class})
 public class MavenRepoTask extends AbstractTask {
     @Input(required = false)
     public MavenRepo mavenRepo = MavenRepo.MAVEN_CENTRAL;
@@ -34,6 +34,12 @@ public class MavenRepoTask extends AbstractTask {
     public String cacheDirectory = Path.of(System.getProperty("user.home"), Project.CONFIG_DIR_HOME,
             "cache", "maven").toString();
 
+    @Input(required = false)
+    public MavenResolution resolution = MavenResolution.DIRECT;
+
+    @Input(required = false)
+    public String lockFile;
+
     @Input
     public List<String> artifacts;
 
@@ -41,8 +47,13 @@ public class MavenRepoTask extends AbstractTask {
     List<Product> out = new ArrayList<>();
 
     @Override
+    public boolean isAlwaysRun() {
+        return lockFile != null || resolution == MavenResolution.LOCKED;
+    }
+
+    @Override
     public void doBuild() throws YABuildException, InterruptedException {
-        var coordinates = new LinkedHashSet<>(artifacts).stream().map(MavenArtifact::parseLib).toList();
+        var direct = new LinkedHashSet<>(artifacts).stream().map(MavenArtifact::parseLib).toList();
         var client = HttpClient.newBuilder()
                 .followRedirects(HttpClient.Redirect.NORMAL)
                 .connectTimeout(Duration.ofSeconds(60))
@@ -57,10 +68,35 @@ public class MavenRepoTask extends AbstractTask {
         // The same ID can be configured with different repository URLs in different projects.
         Path repositoryCache = getModule().dir("").toPath().resolve(cacheDirectory).toAbsolutePath().normalize()
                 .resolve(repoId).resolve(DigestUtils.sha256Hex(repository.toASCIIString()));
+        Path lock = lockFile == null ? null
+                : getModule().dir("").toPath().resolve(lockFile).toAbsolutePath().normalize();
+        if (resolution == MavenResolution.DIRECT && lock != null) {
+            throw new YABuildException("Configure TRANSITIVE resolution to generate a Maven dependency lock");
+        }
+        List<MavenArtifact> coordinates;
+        try {
+            coordinates = switch (resolution) {
+                case DIRECT -> direct;
+                case TRANSITIVE -> MavenTransitiveResolver.resolve(direct, repoId, repository,
+                        repositoryCache.resolve(".resolver"));
+                case LOCKED -> {
+                    if (lock == null || !Files.isRegularFile(lock)) {
+                        throw new YABuildException("LOCKED Maven resolution requires an existing lockFile."
+                                + " Run the task in TRANSITIVE mode to create it.");
+                    }
+                    yield MavenDependencyLock.read(lock, direct);
+                }
+            };
+        } catch (IOException e) {
+            throw new YABuildException("Cannot read Maven dependency lock " + lock, e);
+        }
+
         for (MavenArtifact artifact : coordinates) {
             try {
-                URI uri = repository.resolve(artifact.getPath());
-                if (artifact.version.endsWith("-SNAPSHOT")) {
+                String baseVersion = resolution == MavenResolution.DIRECT ? artifact.version
+                        : MavenTransitiveResolver.baseVersion(artifact);
+                URI uri = repository.resolve(artifact.path(baseVersion));
+                if (baseVersion.endsWith("-SNAPSHOT")) {
                     Path path = dir("tmp").toPath().resolve(artifact.getPath());
                     download(client, uri, path);
                     downloads.add(Product.newProduct(path.toFile()).fingerprint());
@@ -71,6 +107,13 @@ public class MavenRepoTask extends AbstractTask {
                 }
             } catch (IOException e) {
                 throw new YABuildException("Cannot download " + artifact.getPath() + " from " + mavenRepo.getUrl(), e);
+            }
+        }
+        if (resolution == MavenResolution.TRANSITIVE && lock != null) {
+            try {
+                MavenDependencyLock.write(lock, direct, coordinates);
+            } catch (IOException e) {
+                throw new YABuildException("Cannot write Maven dependency lock " + lock, e);
             }
         }
         out = downloads;

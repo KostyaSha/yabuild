@@ -85,10 +85,11 @@ Maven, then build the distribution with YABuild.
 java -jar extensions/target/extensions-1.0-SNAPSHOT-jar-with-dependencies.jar build //:dist
 ```
 
-YABuild reads the pinned coordinates in `libs.versions.toml` and downloads
-the artifacts needed by the requested tasks from Maven Central. It reuses
-those downloads on later builds. The distribution build compiles the Java
-and Kotlin modules, runs both JUnit test suites, and puts the runnable
+YABuild reads the direct dependencies in `libs.versions.toml`, resolves their
+transitive dependencies from Maven Central POMs, and downloads the artifacts
+needed by the requested tasks. Later builds reuse the shared Maven cache.
+The distribution build compiles the Java and Kotlin modules, runs both
+JUnit test suites, and puts the runnable
 `yabuild.jar`, module JARs, and `yabuild-docs.zip` in `target/yabuild/dist/`.
 You can also build `//core:jar`, `//:test`, or `//:docs` with the same launcher.
 Keep the catalog and POM versions in sync when changing build dependencies.

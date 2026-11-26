@@ -11,9 +11,8 @@ tasks {
     jvmJar("jar") {
         fromScope("main")
         kotlinOptions = listOf("-Xjvm-default=all")
-        moduleJars = listOf("//:core-deps")
+        moduleJars = listOf("//:runtime-deps")
         depends(moduleJars)
-        kotlinCompilerJars = listOf("//:core-deps", "//:kotlin-deps")
-        depends(kotlinCompilerJars)
+        kotlinCompilerJars = listOf("//:runtime-deps")
     }
 }

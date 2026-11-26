@@ -1,9 +1,8 @@
 # External classpaths for the YABuild self-build.
-# Include transitive artifacts explicitly and keep versions in sync with the Maven build.
+# Keep direct dependencies in sync with the Maven build.
 
 [versions]
 kotlin = "2.0.21"
-groovy = "4.0.21"
 jackson = "2.18.1"
 junit = "5.10.3"
 junit-platform = "1.10.3"
@@ -12,27 +11,14 @@ junit-platform = "1.10.3"
 # core
 picocli = "info.picocli:picocli:4.7.6"
 asm-commons = "org.ow2.asm:asm-commons:9.7.1"
-asm = "org.ow2.asm:asm:9.7.1"
-asm-tree = "org.ow2.asm:asm-tree:9.7.1"
 plexus-classworlds = "org.codehaus.plexus:plexus-classworlds:2.8.0"
 jgrapht-core = "org.jgrapht:jgrapht-core:1.5.2"
-jheaps = "org.jheaps:jheaps:0.14"
-apfloat = "org.apfloat:apfloat:1.10.1"
 jgrapht-io = "org.jgrapht:jgrapht-io:1.5.2"
-antlr4-runtime = "org.antlr:antlr4-runtime:4.11.1"
-commons-text = "org.apache.commons:commons-text:1.10.0"
 jgrapht-ext = "org.jgrapht:jgrapht-ext:1.5.2"
-jgraphx = "com.github.vlsi.mxgraph:jgraphx:4.2.2"
 jackson-databind = { module = "com.fasterxml.jackson.core:jackson-databind", version.ref = "jackson" }
-jackson-annotations = { module = "com.fasterxml.jackson.core:jackson-annotations", version.ref = "jackson" }
-jackson-core = { module = "com.fasterxml.jackson.core:jackson-core", version.ref = "jackson" }
 kotlin-stdlib = { module = "org.jetbrains.kotlin:kotlin-stdlib", version.ref = "kotlin" }
-annotations = "org.jetbrains:annotations:13.0"
 ant = "org.apache.ant:ant:1.10.15"
-ant-launcher = "org.apache.ant:ant-launcher:1.10.15"
 commons-beanutils = "commons-beanutils:commons-beanutils:1.9.4"
-commons-logging = "commons-logging:commons-logging:1.2"
-commons-collections = "commons-collections:commons-collections:3.2.2"
 commons-lang3 = "org.apache.commons:commons-lang3:3.18.0"
 commons-io = "commons-io:commons-io:2.18.0"
 commons-codec = "commons-codec:commons-codec:1.18.0"
@@ -42,103 +28,41 @@ slf4j-api = "org.slf4j:slf4j-api:2.0.13"
 logback-core = "ch.qos.logback:logback-core:1.5.13"
 logback-classic = "ch.qos.logback:logback-classic:1.5.13"
 spotbugs-annotations = "com.github.spotbugs:spotbugs-annotations:4.8.6"
-jsr305 = "com.google.code.findbugs:jsr305:3.0.2"
 
 # groovy
-groovy = { module = "org.apache.groovy:groovy", version.ref = "groovy" }
-groovy-ant = { module = "org.apache.groovy:groovy-ant", version.ref = "groovy" }
-ant-junit = "org.apache.ant:ant-junit:1.10.14"
-ant-antlr = "org.apache.ant:ant-antlr:1.10.14"
-groovy-cli-picocli = { module = "org.apache.groovy:groovy-cli-picocli", version.ref = "groovy" }
-groovy-console = { module = "org.apache.groovy:groovy-console", version.ref = "groovy" }
-javaparser-core = "com.github.javaparser:javaparser-core:3.25.10"
-asm-util = "org.ow2.asm:asm-util:9.7"
-asm-analysis = "org.ow2.asm:asm-analysis:9.7"
-abego-treelayout = "org.abego.treelayout:org.abego.treelayout.core:1.0.3"
-ivy = "org.apache.ivy:ivy:2.5.2"
-groovy-datetime = { module = "org.apache.groovy:groovy-datetime", version.ref = "groovy" }
-groovy-docgenerator = { module = "org.apache.groovy:groovy-docgenerator", version.ref = "groovy" }
-qdox = "com.thoughtworks.qdox:qdox:1.12.1"
-groovy-groovydoc = { module = "org.apache.groovy:groovy-groovydoc", version.ref = "groovy" }
-groovy-groovysh = { module = "org.apache.groovy:groovy-groovysh", version.ref = "groovy" }
-jline = "jline:jline:2.14.6"
-groovy-jmx = { module = "org.apache.groovy:groovy-jmx", version.ref = "groovy" }
-groovy-json = { module = "org.apache.groovy:groovy-json", version.ref = "groovy" }
-groovy-jsr223 = { module = "org.apache.groovy:groovy-jsr223", version.ref = "groovy" }
-groovy-macro = { module = "org.apache.groovy:groovy-macro", version.ref = "groovy" }
-groovy-nio = { module = "org.apache.groovy:groovy-nio", version.ref = "groovy" }
-groovy-servlet = { module = "org.apache.groovy:groovy-servlet", version.ref = "groovy" }
-groovy-sql = { module = "org.apache.groovy:groovy-sql", version.ref = "groovy" }
-groovy-swing = { module = "org.apache.groovy:groovy-swing", version.ref = "groovy" }
-groovy-templates = { module = "org.apache.groovy:groovy-templates", version.ref = "groovy" }
-groovy-test = { module = "org.apache.groovy:groovy-test", version.ref = "groovy" }
-junit = "junit:junit:4.13.2"
-hamcrest-core = "org.hamcrest:hamcrest-core:1.3"
-groovy-test-junit5 = { module = "org.apache.groovy:groovy-test-junit5", version.ref = "groovy" }
-junit-jupiter-api = { module = "org.junit.jupiter:junit-jupiter-api", version.ref = "junit" }
-junit-jupiter-engine = { module = "org.junit.jupiter:junit-jupiter-engine", version.ref = "junit" }
-groovy-xml = { module = "org.apache.groovy:groovy-xml", version.ref = "groovy" }
-groovy-yaml = { module = "org.apache.groovy:groovy-yaml", version.ref = "groovy" }
-jackson-dataformat-yaml = "com.fasterxml.jackson.dataformat:jackson-dataformat-yaml:2.17.0"
-snakeyaml = "org.yaml:snakeyaml:2.2"
-junit-platform-engine = { module = "org.junit.platform:junit-platform-engine", version.ref = "junit-platform" }
-opentest4j = "org.opentest4j:opentest4j:1.3.0"
-junit-platform-commons = { module = "org.junit.platform:junit-platform-commons", version.ref = "junit-platform" }
-apiguardian-api = "org.apiguardian:apiguardian-api:1.1.2"
+groovy-all = "org.apache.groovy:groovy-all:4.0.21:pom"
 
 # kotlin
 kotlin-scripting-jsr223 = { module = "org.jetbrains.kotlin:kotlin-scripting-jsr223", version.ref = "kotlin" }
-kotlin-script-runtime = { module = "org.jetbrains.kotlin:kotlin-script-runtime", version.ref = "kotlin" }
 kotlin-compiler-embeddable = { module = "org.jetbrains.kotlin:kotlin-compiler-embeddable", version.ref = "kotlin" }
-kotlin-reflect = "org.jetbrains.kotlin:kotlin-reflect:1.6.10"
-kotlin-daemon-embeddable = { module = "org.jetbrains.kotlin:kotlin-daemon-embeddable", version.ref = "kotlin" }
-trove4j = "org.jetbrains.intellij.deps:trove4j:1.0.20200330"
-kotlinx-coroutines-core-jvm = "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.6.4"
-kotlin-scripting-compiler-embeddable = { module = "org.jetbrains.kotlin:kotlin-scripting-compiler-embeddable", version.ref = "kotlin" }
-kotlin-scripting-compiler-impl-embeddable = { module = "org.jetbrains.kotlin:kotlin-scripting-compiler-impl-embeddable", version.ref = "kotlin" }
 kotlin-scripting-common = { module = "org.jetbrains.kotlin:kotlin-scripting-common", version.ref = "kotlin" }
 kotlin-scripting-jvm = { module = "org.jetbrains.kotlin:kotlin-scripting-jvm", version.ref = "kotlin" }
 kotlin-scripting-jvm-host = { module = "org.jetbrains.kotlin:kotlin-scripting-jvm-host", version.ref = "kotlin" }
 
 # extensions
 tomlj = "org.tomlj:tomlj:1.1.1"
-checker-qual = "org.checkerframework:checker-qual:3.21.2"
 httpclient5 = "org.apache.httpcomponents.client5:httpclient5:5.4.2"
-httpcore5 = "org.apache.httpcomponents.core5:httpcore5:5.3.3"
-httpcore5-h2 = "org.apache.httpcomponents.core5:httpcore5-h2:5.3.3"
+maven-resolver-supplier = "org.apache.maven.resolver:maven-resolver-supplier:1.9.22"
 
 # test
+junit-jupiter-engine = { module = "org.junit.jupiter:junit-jupiter-engine", version.ref = "junit" }
 junit-jupiter-params = { module = "org.junit.jupiter:junit-jupiter-params", version.ref = "junit" }
 assertj-core = "org.assertj:assertj-core:3.22.0"
 junit-platform-console = { module = "org.junit.platform:junit-platform-console", version.ref = "junit-platform" }
-junit-platform-reporting = { module = "org.junit.platform:junit-platform-reporting", version.ref = "junit-platform" }
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher", version.ref = "junit-platform" }
 
 [bundles]
 core = [
     "picocli",
     "asm-commons",
-    "asm",
-    "asm-tree",
     "plexus-classworlds",
     "jgrapht-core",
-    "jheaps",
-    "apfloat",
     "jgrapht-io",
-    "antlr4-runtime",
-    "commons-text",
     "jgrapht-ext",
-    "jgraphx",
     "jackson-databind",
-    "jackson-annotations",
-    "jackson-core",
     "kotlin-stdlib",
-    "annotations",
     "ant",
-    "ant-launcher",
     "commons-beanutils",
-    "commons-logging",
-    "commons-collections",
     "commons-lang3",
     "commons-io",
     "commons-codec",
@@ -148,75 +72,26 @@ core = [
     "logback-core",
     "logback-classic",
     "spotbugs-annotations",
-    "jsr305",
 ]
 groovy = [
-    "groovy",
-    "groovy-ant",
-    "ant-junit",
-    "ant-antlr",
-    "groovy-cli-picocli",
-    "groovy-console",
-    "javaparser-core",
-    "asm-util",
-    "asm-analysis",
-    "abego-treelayout",
-    "ivy",
-    "groovy-datetime",
-    "groovy-docgenerator",
-    "qdox",
-    "groovy-groovydoc",
-    "groovy-groovysh",
-    "jline",
-    "groovy-jmx",
-    "groovy-json",
-    "groovy-jsr223",
-    "groovy-macro",
-    "groovy-nio",
-    "groovy-servlet",
-    "groovy-sql",
-    "groovy-swing",
-    "groovy-templates",
-    "groovy-test",
-    "junit",
-    "hamcrest-core",
-    "groovy-test-junit5",
-    "junit-jupiter-api",
-    "junit-jupiter-engine",
-    "groovy-xml",
-    "groovy-yaml",
-    "jackson-dataformat-yaml",
-    "snakeyaml",
-    "junit-platform-engine",
-    "opentest4j",
-    "junit-platform-commons",
-    "apiguardian-api",
+    "groovy-all",
 ]
 kotlin = [
     "kotlin-scripting-jsr223",
-    "kotlin-script-runtime",
     "kotlin-compiler-embeddable",
-    "kotlin-reflect",
-    "kotlin-daemon-embeddable",
-    "trove4j",
-    "kotlinx-coroutines-core-jvm",
-    "kotlin-scripting-compiler-embeddable",
-    "kotlin-scripting-compiler-impl-embeddable",
     "kotlin-scripting-common",
     "kotlin-scripting-jvm",
     "kotlin-scripting-jvm-host",
 ]
 extensions = [
     "tomlj",
-    "checker-qual",
     "httpclient5",
-    "httpcore5",
-    "httpcore5-h2",
+    "maven-resolver-supplier",
 ]
 test = [
+    "junit-jupiter-engine",
     "junit-jupiter-params",
     "assertj-core",
     "junit-platform-console",
-    "junit-platform-reporting",
     "junit-platform-launcher",
 ]

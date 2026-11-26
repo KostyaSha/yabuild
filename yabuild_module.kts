@@ -1,5 +1,6 @@
 import com.github.kostyasha.yabuild.dsl.DependencyCatalog
 import com.github.kostyasha.yabuild.tasks.maven.MavenRepoTask
+import com.github.kostyasha.yabuild.tasks.maven.MavenResolution
 import com.github.kostyasha.yabuild.api.io.Product
 import com.github.kostyasha.yabuild.tasks.EmptyTask
 import com.github.kostyasha.yabuild.tasks.jvm.fatJar
@@ -9,10 +10,14 @@ import com.github.kostyasha.yabuild.tasks.java.SyncTask
 val libs = plugins.named("libs", DependencyCatalog::class.java)
 
 tasks {
-    for (bundle in listOf("core", "groovy", "kotlin", "extensions", "test")) {
-        register("$bundle-deps", MavenRepoTask::class) {
-            MavenRepoTask::artifacts setTo libs.bundle(bundle)
-        }
+    val runtimeDependencies = listOf("extensions", "core", "groovy", "kotlin").flatMap { libs.bundle(it) }
+    register("runtime-deps", MavenRepoTask::class) {
+        MavenRepoTask::artifacts setTo runtimeDependencies
+        MavenRepoTask::resolution setTo MavenResolution.TRANSITIVE
+    }
+    register("test-deps", MavenRepoTask::class) {
+        MavenRepoTask::artifacts setTo (runtimeDependencies + libs.bundle("test"))
+        MavenRepoTask::resolution setTo MavenResolution.TRANSITIVE
     }
 
     register("docs", ZipTask::class) {
@@ -29,7 +34,7 @@ tasks {
     }
     val jars = listOf("//extensions:jar", "//groovy-dsl:jar", "//kotlin-dsl:jar", "//core:jar")
     fatJar("fatJar") {
-        val runtime = jars + listOf("//:core-deps", "//:groovy-deps", "//:kotlin-deps", "//:extensions-deps")
+        val runtime = jars + "//:runtime-deps"
         depends(runtime)
         moduleJars = runtime
         jarName = "yabuild.jar"

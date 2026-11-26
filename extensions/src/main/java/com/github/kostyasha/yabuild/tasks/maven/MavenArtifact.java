@@ -50,10 +50,22 @@ public class MavenArtifact implements Serializable {
     }
 
     public String getPath() {
+        return path(version);
+    }
+
+    String path(String directoryVersion) {
         return groupId.replaceAll("\\.", "/") + "/" +
                artifactId + "/" +
-               version + "/" +
+               directoryVersion + "/" +
                getFileName();
+    }
+
+    String coordinate() {
+        String prefix = groupId + ":" + artifactId + ":";
+        if (classifier != null && !classifier.isEmpty()) {
+            return prefix + packaging + ":" + classifier + ":" + version;
+        }
+        return prefix + version + ("jar".equals(packaging) ? "" : ":" + packaging);
     }
 
     public String getFileName() {

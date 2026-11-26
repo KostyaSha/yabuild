@@ -16,10 +16,10 @@ tasks {
     jvmJar("jar") {
         fromScope("main")
         javaOptions = listOf("-proc:none")
-        moduleJars = listOf("//core:jar", "//:core-deps", "//:groovy-deps", "//:test-deps")
+        moduleJars = listOf("//core:jar", "//:test-deps")
         depends(moduleJars)
     }
-    val testJars = listOf("//groovy-dsl:jar", "//core:jar", "//:core-deps", "//:groovy-deps", "//:test-deps")
+    val testJars = listOf("//groovy-dsl:jar", "//core:jar", "//:test-deps")
     junit("test") {
         fromScope("test")
         moduleJars = listOf("jar") + testJars

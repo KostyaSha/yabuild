@@ -11,7 +11,7 @@ tasks {
     jvmJar("jar") {
         fromScope("main")
         javaOptions = listOf("-proc:none")
-        moduleJars = listOf("//core:jar", "//:core-deps", "//:groovy-deps")
+        moduleJars = listOf("//core:jar", "//:runtime-deps")
         depends(moduleJars)
     }
 }

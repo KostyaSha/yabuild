@@ -10,9 +10,8 @@ sourceScopes {
 tasks {
     jvmJar("jar") {
         fromScope("main")
-        moduleJars = listOf("//core:jar", "//:core-deps", "//:kotlin-deps")
+        moduleJars = listOf("//core:jar", "//:runtime-deps")
         depends(moduleJars)
-        kotlinCompilerJars = listOf("//:core-deps", "//:kotlin-deps")
-        depends(kotlinCompilerJars)
+        kotlinCompilerJars = listOf("//:runtime-deps")
     }
 }

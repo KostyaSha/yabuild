@@ -17,14 +17,12 @@ tasks {
     jvmJar("jar") {
         fromScope("main")
         javaOptions = listOf("-proc:none")
-        moduleJars = listOf("//groovy-dsl:jar", "//kotlin-dsl:jar", "//core:jar", "//:core-deps",
-            "//:groovy-deps", "//:kotlin-deps", "//:extensions-deps", "//:test-deps")
+        moduleJars = listOf("//groovy-dsl:jar", "//kotlin-dsl:jar", "//core:jar", "//:test-deps")
         depends(moduleJars)
-        kotlinCompilerJars = listOf("//:core-deps", "//:kotlin-deps")
+        kotlinCompilerJars = listOf("//:runtime-deps")
         depends(kotlinCompilerJars)
     }
-    val testJars = listOf("//groovy-dsl:jar", "//kotlin-dsl:jar", "//core:jar", "//tests:jar", "//:core-deps",
-        "//:groovy-deps", "//:kotlin-deps", "//:extensions-deps", "//:test-deps")
+    val testJars = listOf("//groovy-dsl:jar", "//kotlin-dsl:jar", "//core:jar", "//tests:jar", "//:test-deps")
     junit("test") {
         fromScope("test")
         moduleJars = listOf("jar") + testJars
