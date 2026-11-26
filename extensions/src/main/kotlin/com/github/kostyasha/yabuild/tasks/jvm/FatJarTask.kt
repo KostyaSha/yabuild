@@ -15,7 +15,7 @@ import java.util.jar.JarOutputStream
 import java.util.jar.Manifest
 
 /** Merges JAR contents, including service and YABuild extension descriptors. */
-@Task
+@Task(FatJarSpec::class)
 class FatJarTask : AbstractTask() {
     @Input
     lateinit var jarName: String

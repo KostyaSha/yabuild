@@ -31,6 +31,8 @@ class JvmJarTaskTest {
         assertThat(CLI.getCommandLine().execute("build", "-p", project.toString(), "//:bundle")).isZero();
 
         try (var jar = new JarFile(project.resolve(".yabuild/bundle/application.jar").toFile())) {
+            assertThat(jar.getJarEntry("First.class")).isNotNull();
+            assertThat(jar.getJarEntry("Second.class")).isNotNull();
             var manifest = jar.getManifest().getMainAttributes();
             assertThat(manifest.getValue("Main-Class")).isEqualTo("Hello");
             assertThat(manifest.getValue("Implementation-Title")).isEqualTo("Test application");

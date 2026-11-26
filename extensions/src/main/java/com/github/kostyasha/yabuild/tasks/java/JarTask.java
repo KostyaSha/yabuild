@@ -12,6 +12,7 @@ import com.github.kostyasha.yabuild.utils.ArchiveUtils;
 import java.io.File;
 import java.io.IOException;
 import java.util.HashMap;
+import java.util.List;
 
 /**
  * Creates .jar archive for specified files.
@@ -44,14 +45,18 @@ public class JarTask extends AbstractTask {
 
         final File jarfile = file(name + ".jar");
         final File srcfile = file(name + "-src.jar");
-        ArchiveUtils.zip(classes.get(), jarfile);
+        writeJar(classes.get(), jarfile);
         final HashMap<Object, Object> meta = new HashMap<>();
-        if (!sources.isEmpty()) {
-            ArchiveUtils.zip(classes.get(), srcfile);
+        if (sources != null && !sources.isEmpty()) {
+            writeJar(classes.get(), srcfile);
             meta.put("src", srcfile.getAbsolutePath());
         }
 
         jar = Product.newProduct(jarfile, meta);
         jar.fingerprint();
+    }
+
+    public static void writeJar(List<Product> entries, File output) throws IOException, YABuildException {
+        ArchiveUtils.zip(entries, output);
     }
 }

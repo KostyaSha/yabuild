@@ -66,8 +66,38 @@ Run the pipeline with `build //app:build`. When both DSL modules are installed, 
 
 ## JVM JAR tasks
 
+`JvmJarTask` and `FatJarTask` are available in the extensions module and the
+runnable distribution. Kotlin scripts can register them using `jvmJar` and
+`fatJar`.
+
+```kotlin
+import com.github.kostyasha.yabuild.tasks.jvm.fatJar
+import com.github.kostyasha.yabuild.tasks.jvm.jvmJar
+
+tasks {
+    jvmJar("library") {
+        source = "src/main/java"
+        release = "17"
+    }
+    jvmJar("mixed") {
+        sources(listOf("src/main/java", "src/main/kotlin"))
+        kotlinCompilerClasspathFile = "compiler.classpath"
+        classpathFile = "compile.classpath"
+    }
+    fatJar("bundle") {
+        depends("library")
+        moduleJars = listOf("library")
+        jarName = "bundle.jar"
+    }
+}
+```
+
+For `registerFromJar`, the task class is selected by name at configuration
+time. Pass inputs by name with `inputs = mapOf("inputName" to value)`.
+
 `JvmJarTask` compiles Java, Kotlin, or mixed sources and packages the classes
-with resources. Configure `sources` with source files or directories, and
+with resources. Use `source` for a single source file or directory, or
+`sources(listOf(...))` to set the complete list. Configure
 `resources` with directories whose contents go at the root of the JAR.
 Use `classpath` for library paths, `classpathFile` for a platform-separated
 classpath file, or `moduleJars` for products from other tasks. Declare the

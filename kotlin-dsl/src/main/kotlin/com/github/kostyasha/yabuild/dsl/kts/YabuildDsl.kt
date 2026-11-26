@@ -2,6 +2,7 @@ package com.github.kostyasha.yabuild.dsl.kts
 
 import com.github.kostyasha.yabuild.api.isolation.ClassLoadingPolicy
 import com.github.kostyasha.yabuild.api.AbstractTask
+import com.github.kostyasha.yabuild.api.Input
 import com.github.kostyasha.yabuild.api.TaskInstance
 import com.github.kostyasha.yabuild.api.module.Module
 import com.github.kostyasha.yabuild.api.module.ModulesSpecLoader
@@ -15,6 +16,7 @@ import javax.script.ScriptEngineManager
 import java.io.File
 import javax.script.SimpleBindings
 import kotlin.reflect.KClass
+import kotlin.reflect.KMutableProperty1
 import kotlin.script.experimental.api.ResultValue
 import kotlin.script.experimental.api.ScriptCompilationConfiguration
 import kotlin.script.experimental.api.ScriptDiagnostic
@@ -26,6 +28,7 @@ import kotlin.script.experimental.jvm.baseClassLoader
 import kotlin.script.experimental.jvm.dependenciesFromClassloader
 import kotlin.script.experimental.jvm.jvm
 import kotlin.script.experimental.jvmhost.BasicJvmScriptingHost
+import org.apache.commons.lang3.reflect.FieldUtils
 
 private val scriptCaller = StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE)
 
@@ -135,7 +138,7 @@ class TasksDsl internal constructor(private val module: Module) {
     fun <T : AbstractTask> register(
         name: String,
         taskClass: KClass<T>,
-        action: TaskDsl.() -> Unit = {}
+        action: TypedTaskDsl<T>.() -> Unit = {}
     ): TaskInstance {
         return register(name, taskClass.java, action)
     }
@@ -143,19 +146,44 @@ class TasksDsl internal constructor(private val module: Module) {
     fun <T : AbstractTask> register(
         name: String,
         taskClass: Class<T>,
-        action: TaskDsl.() -> Unit = {}
+        action: TypedTaskDsl<T>.() -> Unit = {}
     ): TaskInstance {
-        return configure(module.tasksPlugin.DSL.register(name, taskClass), action)
+        return configure(module.tasksPlugin.DSL.register(name, taskClass)) { spec ->
+            TypedTaskDsl(module, spec, taskClass).action()
+        }
+    }
+
+    /** Configure a task through the specification declared by its @Task annotation. */
+    fun <T : AbstractTask, S : TaskSpec> register(
+        name: String,
+        taskClass: KClass<T>,
+        specClass: KClass<S>,
+        action: S.() -> Unit
+    ): TaskInstance = configure(module.tasksPlugin.DSL.register(name, taskClass.java)) { spec ->
+        require(specClass.java.isInstance(spec)) {
+            "Task '$name' has specification ${spec.javaClass.name}, expected ${specClass.java.name}"
+        }
+        specClass.java.cast(spec).action()
     }
 
     fun registerFromJar(
         name: String, producer: String, className: String, action: TaskDsl.() -> Unit = {}
-    ): TaskInstance = configure(module.tasksPlugin.DSL.registerFromJar(name, producer, className), action)
+    ): TaskInstance = configure(module.tasksPlugin.DSL.registerFromJar(name, producer, className)) { spec ->
+        TaskDsl(module, spec).action()
+    }
 
-    private fun configure(taskInstance: TaskInstance, action: TaskDsl.() -> Unit): TaskInstance {
+    fun registerFromJar(
+        name: String, producer: String, className: String,
+        inputs: Map<String, Any>, action: TaskDsl.() -> Unit = {}
+    ): TaskInstance = registerFromJar(name, producer, className) {
+        inputs.forEach { (name, value) -> property(name, value) }
+        action()
+    }
+
+    private fun configure(taskInstance: TaskInstance, action: (TaskSpec) -> Unit): TaskInstance {
         val taskSpec = taskInstance.taskSpec
             ?: throw IllegalStateException("Task '${taskInstance.taskName}' was registered without a TaskSpec")
-        TaskDsl(module, taskSpec).action()
+        action(taskSpec)
         taskSpec.postBind()
         return taskInstance
     }
@@ -163,7 +191,7 @@ class TasksDsl internal constructor(private val module: Module) {
     fun task(name: String): TaskInstance = module.tasksPlugin.DSL.named(name)
 }
 
-class TaskDsl internal constructor(
+open class TaskDsl internal constructor(
     private val module: Module,
     private val taskSpec: TaskSpec
 ) {
@@ -191,5 +219,24 @@ class TaskDsl internal constructor(
         taskSpec.propertyMissing(name, value)
     }
 
+    /** Sets an input by name when the task implementation is loaded from a JAR. */
+    infix fun String.setTo(value: Any) {
+        property(this, value)
+    }
+
     fun task(name: String): TaskInstance = module.tasksPlugin.DSL.named(name)
+}
+
+class TypedTaskDsl<T : AbstractTask> internal constructor(
+    module: Module,
+    taskSpec: TaskSpec,
+    private val taskClass: Class<T>
+) : TaskDsl(module, taskSpec) {
+    /** Records a typed input on the task spec for binding when the task executes. */
+    infix fun <V> KMutableProperty1<in T, V>.setTo(value: V & Any) {
+        require(FieldUtils.getField(taskClass, name, true)?.isAnnotationPresent(Input::class.java) == true) {
+            "'$name' is not an @Input field on ${taskClass.name}"
+        }
+        property(name, value)
+    }
 }

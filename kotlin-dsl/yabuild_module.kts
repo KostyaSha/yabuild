@@ -1,13 +1,13 @@
-import com.github.kostyasha.yabuild.tasks.jvm.JvmJarTask
+import com.github.kostyasha.yabuild.tasks.jvm.jvmJar
 
 tasks {
-    register("jar", JvmJarTask::class) {
-        property("sources", listOf("src/main/kotlin"))
-        property("resources", listOf("src/main/resources"))
-        property("classpathFile", "target/yabuild/runtime.classpath")
-        property("kotlinCompilerClasspathFile", "target/yabuild/runtime.classpath")
+    jvmJar("jar") {
+        source = "src/main/kotlin"
+        resources = listOf("src/main/resources")
+        classpathFile = "target/yabuild/runtime.classpath"
+        kotlinCompilerClasspathFile = "target/yabuild/runtime.classpath"
         val jars = listOf("//core:jar")
         depends(jars)
-        property("moduleJars", jars)
+        moduleJars = jars
     }
 }

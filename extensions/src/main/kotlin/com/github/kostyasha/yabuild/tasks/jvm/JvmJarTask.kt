@@ -6,12 +6,17 @@ import com.github.kostyasha.yabuild.api.Output
 import com.github.kostyasha.yabuild.api.io.Product
 import com.github.kostyasha.yabuild.dsl.Task
 import com.github.kostyasha.yabuild.exceptions.YABuildException
+import com.github.kostyasha.yabuild.tasks.java.JarTask
+import com.github.kostyasha.yabuild.tasks.java.JavacTask
 import com.github.kostyasha.yabuild.utils.OsUtils
 import java.io.File
 import java.io.IOException
+import java.util.jar.Attributes
+import java.util.jar.JarFile
+import java.util.jar.Manifest
 
 /** Compiles JVM sources and packages the classes and resources. All paths are relative to the module. */
-@Task
+@Task(JvmJarSpec::class)
 class JvmJarTask : AbstractTask() {
     @Input
     lateinit var sources: List<String>
@@ -92,15 +97,24 @@ class JvmJarTask : AbstractTask() {
             ) + kotlinOptions + kotlinSources + javaSources)
         }
         if (javaSources.isNotEmpty()) {
-            runTool(base, "javac", listOf("--release", release, "-encoding", "UTF-8", "-g",
-                "-classpath", compileClasspath, "-d", classes.path) + javaOptions + javaSources)
+            val options = listOf("--release", release, "-g", "-classpath", compileClasspath) + javaOptions
+            JavacTask.compile(base, base.resolve(javaHome), classes, options, javaSources)
         }
 
         resources.map { base.resolve(it) }.filter { it.isDirectory }
             .forEach { it.copyRecursively(classes, overwrite = true) }
         val output = file(jarName ?: "$moduleName.jar").absoluteFile
         output.parentFile.mkdirs()
-        runTool(base, "jar", listOf("--create", "--file", output.path, "-C", classes.path, "."))
+        val manifest = classes.resolve(JarFile.MANIFEST_NAME)
+        if (!manifest.isFile) {
+            manifest.parentFile.mkdirs()
+            val defaultManifest = Manifest()
+            defaultManifest.mainAttributes[Attributes.Name.MANIFEST_VERSION] = "1.0"
+            manifest.outputStream().use(defaultManifest::write)
+        }
+        val entries = classes.walkTopDown().filter { it.isFile && it != manifest }
+            .sortedBy { it.path }.map { Product.newProduct(it, it.relativeTo(classes).invariantSeparatorsPath) }
+        JarTask.writeJar(listOf(Product.newProduct(manifest, JarFile.MANIFEST_NAME)) + entries.toList(), output)
         jar = Product.newProduct(output).fingerprint()
     }
 

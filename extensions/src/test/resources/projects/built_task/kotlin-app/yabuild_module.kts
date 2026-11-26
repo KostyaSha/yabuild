@@ -5,14 +5,14 @@ module {
     isolation = IsolationMode.NONE
     tasks {
         registerFromJar("compile", "//tools:jar", "fixture.tools.GreetingTask") {
-            property("who", "kotlin")
+            "who" setTo "kotlin"
         }
         registerFromJar("shared", "//tools:jar", "fixture.tools.GreetingTask") {
-            property("who", "shared")
+            "who" setTo "shared"
         }
         registerFromJar("private", "//tools:jar", "fixture.tools.GreetingTask") {
             isolation = IsolationMode.CLASSLOADER
-            property("who", "private")
+            "who" setTo "private"
             depends("compile")
         }
     }

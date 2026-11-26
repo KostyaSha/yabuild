@@ -1,18 +1,18 @@
-import com.github.kostyasha.yabuild.tasks.jvm.JvmJarTask
+import com.github.kostyasha.yabuild.tasks.jvm.jvmJar
 
 tasks {
-    register("jar", JvmJarTask::class) {
-        property("sources", listOf("src/main/java"))
-        property("resources", listOf("src/main/resources"))
-        property("classpathFile", "target/yabuild/runtime.classpath")
-        property("javaOptions", listOf("-proc:none"))
+    jvmJar("jar") {
+        sources(listOf("src/main/kotlin", "src/main/java"))
+        resources = listOf("src/main/resources")
+        classpathFile = "target/yabuild/runtime.classpath"
+        kotlinCompilerClasspathFile = "../kotlin-dsl/target/yabuild/runtime.classpath"
+        javaOptions = listOf("-proc:none")
         val jars = listOf("//groovy-dsl:jar", "//kotlin-dsl:jar", "//core:jar")
         depends(jars)
-        property("moduleJars", jars)
+        moduleJars = jars
     }
-    registerFromJar("test", "//:buildTools", "selfbuild.BuildTasks\$ModuleTest") {
-        val jars = listOf("//groovy-dsl:jar", "//kotlin-dsl:jar", "//core:jar", "//tests:jar")
-        depends("jar", jars)
-        property("moduleJars", jars)
+    val testJars = listOf("//groovy-dsl:jar", "//kotlin-dsl:jar", "//core:jar", "//tests:jar")
+    registerFromJar("test", "//:buildTools", "selfbuild.BuildTasks\$ModuleTest", inputs = mapOf("moduleJars" to testJars)) {
+        depends("jar", testJars)
     }
 }

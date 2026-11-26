@@ -8,16 +8,16 @@ import com.github.kostyasha.yabuild.api.io.ProductsProvider;
 import com.github.kostyasha.yabuild.dsl.Task;
 import com.github.kostyasha.yabuild.exceptions.YABuildException;
 import com.github.kostyasha.yabuild.utils.OsUtils;
-import org.apache.commons.io.FileUtils;
 
 import java.io.File;
 import java.io.IOException;
-import java.io.PrintWriter;
+import java.nio.charset.Charset;
+import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.Collectors;
 
 import static com.github.kostyasha.yabuild.api.io.ProductsBuilder.newProductsBuilder;
-import static com.github.kostyasha.yabuild.utils.JavaUtils.createClassPath;
-import static java.util.Arrays.asList;
 
 @Task
 public class JavacTask extends AbstractTask {
@@ -53,63 +53,50 @@ public class JavacTask extends AbstractTask {
             build();
         } catch (IOException e) {
             throw new YABuildException(e);
-        } catch (InterruptedException e) {
-            throw new RuntimeException(e);
         }
     }
 
     private void build() throws IOException, YABuildException, InterruptedException {
         logln("Compiling " + sources.get().size(), " classes...");
 
-//        final File classesDir = prepareDir("classes");
         final File srcDir = prepareDir("srcs");
         final File outDir = prepareDir("out");
-
-        final ArrayList<String> args = new ArrayList<>();
-
-//        args += ['-classpath', classpath.join(File::PATH_SEPARATOR)]unless classpath.empty ?
-
-        File argsFile = file("args-file.txt");
-        FileUtils.touch(argsFile);
-
-        try (PrintWriter pw = new PrintWriter(argsFile)) {
-            pw.println("-encoding");
-            pw.println("UTF-8");
-
-            pw.println("-d");
-            pw.println(outDir.getAbsolutePath());
-
-            if (targetLevel != null) {
-                pw.println("-target");
-                pw.println(targetLevel);
-            }
-            if (sourceLevel != null) {
-                pw.println("-sources");
-                pw.println(sourceLevel);
-            }
-
-            if (libs != null && !libs.get().isEmpty()) {
-                pw.println("-classpath");
-                pw.println(createClassPath(libs.get()));
-            }
-
-            pw.println("-sourcepath");
-            pw.println(srcDir.getAbsolutePath());
-
-            for (Product p : sources.get()) {
-                pw.println(p.getSrc());
-            }
+        final var options = new ArrayList<String>();
+        if (targetLevel != null) {
+            options.addAll(List.of("-target", targetLevel));
         }
-
-        OsUtils.execCmd(dir("."),
-                asList(javaHome + "/bin/javac",
-                        "@" + argsFile.getAbsolutePath()
-                ));
+        if (sourceLevel != null) {
+            options.addAll(List.of("-source", sourceLevel));
+        }
+        if (libs != null && !libs.get().isEmpty()) {
+            String classpath = libs.get().stream().map(Product::getSrc).collect(Collectors.joining(File.pathSeparator));
+            options.addAll(List.of("-classpath", classpath));
+        }
+        options.addAll(List.of("-sourcepath", srcDir.getAbsolutePath()));
+        compile(dir("."), new File(javaHome), outDir, options,
+                sources.get().stream().map(Product::getSrc).toList());
 
         products = newProductsBuilder(this)
                 .includeDir(relativeToParent(outDir))
                 .getProductsProvider()
                 .build();
+    }
+
+    public static void compile(File directory, File javaHome, File output, List<String> options, List<String> sources)
+            throws IOException, InterruptedException {
+        var args = new ArrayList<>(List.of("-encoding", "UTF-8", "-d", output.getAbsolutePath()));
+        args.addAll(options);
+        args.addAll(sources);
+
+        File argsFile = new File(output.getAbsoluteFile().getParentFile(), "javac.args");
+        Files.write(argsFile.toPath(), args.stream().map(JavacTask::quoteArgument).toList(), Charset.defaultCharset());
+        String executable = File.separatorChar == '\\' ? "javac.exe" : "javac";
+        OsUtils.execCmd(directory, new File(javaHome, "bin/" + executable).getPath(),
+                "@" + argsFile.getAbsolutePath());
+    }
+
+    private static String quoteArgument(String value) {
+        return "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
     }
 
     private File prepareDir(String dirName) {
