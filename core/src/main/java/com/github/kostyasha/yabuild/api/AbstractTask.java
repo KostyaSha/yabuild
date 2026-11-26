@@ -13,6 +13,7 @@ import groovy.lang.DelegatesTo;
 import groovy.transform.NamedParam;
 import groovy.transform.NamedParams;
 import org.apache.commons.io.FileUtils;
+import org.apache.commons.lang3.ClassUtils;
 import org.apache.commons.lang3.reflect.FieldUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -28,6 +29,7 @@ import java.io.ObjectOutputStream;
 import java.io.PrintStream;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -63,6 +65,7 @@ public abstract class AbstractTask implements TaskParent {
 
     TaskState previousState;
     TaskState currentState;
+    private Map<String, String> implementationClasses;
 
     /**
      * User specified additional task classification.
@@ -235,6 +238,19 @@ public abstract class AbstractTask implements TaskParent {
      */
     public abstract void doBuild() throws YABuildException, InterruptedException;
 
+    /** Publish a cache hit, including the backing field of a DSL-generated getOutput(). */
+    public void reusePreviousOutput() throws IllegalAccessException {
+        Field output = FieldUtils.getField(getClass(), "output", true);
+        if (output != null && output.isAnnotationPresent(Output.class)
+                && !Modifier.isStatic(output.getModifiers()) && !Modifier.isFinal(output.getModifiers())) {
+            Object saved = getPreviousState().getOutput();
+            if (ClassUtils.isAssignable(saved == null ? null : saved.getClass(), output.getType())) {
+                FieldUtils.writeField(output, this, saved, true);
+            }
+        }
+        setResult(TaskResult.UPTODATE);
+    }
+
     public void setResult(TaskResult result) {
         this.result = result;
     }
@@ -312,10 +328,16 @@ public abstract class AbstractTask implements TaskParent {
         return this.printStream;
     }
 
-    /**
-     * End of task execution:
-     * save current state and delete previous, so task object could be run again.
-     */
+    public void saveState(Map<String, String> implementationClasses) throws IOException {
+        this.implementationClasses = implementationClasses;
+        try {
+            saveState();
+        } finally {
+            this.implementationClasses = null;
+        }
+    }
+
+    /** Save the successful execution's inputs, output and implementation snapshot. */
     public void saveState() throws IOException {
         currentState = new TaskState();
 
@@ -324,6 +346,10 @@ public abstract class AbstractTask implements TaskParent {
             throw new YABuildException("Task is not marked with @Task annotation ");
         }
         currentState.setTaskVersion(annotation.version());
+        if (annotation.version() == Task.AUTO_VERSION) {
+            currentState.setImplementationStrategy(annotation.strategy().getName());
+            currentState.setImplementationClasses(implementationClasses);
+        }
 
         for (Field f : FieldUtils.getFieldsWithAnnotation(getClass(), Input.class)) {
             try {

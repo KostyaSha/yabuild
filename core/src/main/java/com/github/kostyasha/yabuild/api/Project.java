@@ -40,6 +40,7 @@ import com.github.kostyasha.yabuild.build.BuildPlan;
 import com.github.kostyasha.yabuild.build.BuildPlanExecutor;
 import com.github.kostyasha.yabuild.build.DefaultTaskExecutor;
 import com.github.kostyasha.yabuild.build.SequentialBuildPlanExecutor;
+import com.github.kostyasha.yabuild.dsl.GroovyScripts;
 import com.github.kostyasha.yabuild.dsl.ProjectSpec;
 import com.github.kostyasha.yabuild.dsl.ServiceEntry;
 import com.github.kostyasha.yabuild.exceptions.YABuildException;
@@ -52,7 +53,7 @@ import com.github.kostyasha.yabuild.utils.TaskPathResolver;
 import groovy.lang.Binding;
 import groovy.lang.Closure;
 import groovy.lang.GroovyClassLoader;
-import groovy.lang.GroovyShell;
+import groovy.lang.GroovyCodeSource;
 import groovy.util.DelegatingScript;
 import org.codehaus.groovy.control.CompilerConfiguration;
 import org.codehaus.groovy.control.customizers.ImportCustomizer;
@@ -116,8 +117,9 @@ public class Project {
     private boolean debug = true;
 
     private final FieldsProcessor fieldsProcessor;
+    private final GroovyScripts groovyScripts = new GroovyScripts();
     private final DefaultTaskExecutor taskExecutor;
-    private final BuildPlanExecutor buildPlanExecutor;
+    private BuildPlanExecutor buildPlanExecutor;
     private final PrintStream printStream;
     private final FieldsInitializer fieldsInitializer;
 
@@ -430,9 +432,9 @@ public class Project {
             preimportedTasks.forEach(cl -> importCustomizer.addImports(cl.getName()));
             cc.addCompilationCustomizers(importCustomizer);
 
-            GroovyShell sh = new GroovyShell(this.getClass().getClassLoader(), new Binding(), cc);
             try {
-                script = (DelegatingScript) sh.parse(projectPath);
+                script = groovyScripts.parseScript(getClass().getClassLoader(), new Binding(), cc,
+                        new GroovyCodeSource(projectPath, cc.getSourceEncoding()));
             } catch (IOException e) {
                 throw new YABuildException(e);
             }
@@ -493,6 +495,14 @@ public class Project {
 
     public FieldsInitializer getFieldsInitializer() {
         return fieldsInitializer;
+    }
+
+    public GroovyScripts getGroovyScripts() {
+        return groovyScripts;
+    }
+
+    public void setBuildPlanExecutor(BuildPlanExecutor executor) {
+        buildPlanExecutor = java.util.Objects.requireNonNull(executor);
     }
 
     public DefaultTaskExecutor getTaskExecutor() {

@@ -66,7 +66,7 @@ public class ProductsProvider implements InputProvider<List<Product>>, TaskInsta
      * @return
      * @throws YABuildException
      */
-    public ProductsProvider build() throws YABuildException {
+    public synchronized ProductsProvider build() throws YABuildException {
         if (products != null && !products.isEmpty()) {
             return this;
         }
@@ -102,7 +102,7 @@ public class ProductsProvider implements InputProvider<List<Product>>, TaskInsta
         return this;
     }
 
-    public List<Product> get() throws YABuildException {
+    public synchronized List<Product> get() throws YABuildException {
         if (products == null) {
             build();
         }

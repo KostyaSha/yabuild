@@ -10,7 +10,6 @@ import com.github.kostyasha.yabuild.utils.TaskPathResolver;
 import groovy.lang.Binding;
 import groovy.lang.GroovyClassLoader;
 import groovy.lang.GroovyCodeSource;
-import groovy.lang.GroovyShell;
 import groovy.util.DelegatingScript;
 import org.codehaus.groovy.control.CompilerConfiguration;
 import org.codehaus.groovy.control.customizers.ImportCustomizer;
@@ -98,11 +97,10 @@ public abstract class ModulesSpecLoader {
             secureASTCustomizer.addExpressionCheckers(new TasksLineNumberRemember(module.lineMapping));
             cc.addCompilationCustomizers(secureASTCustomizer);
 
-            GroovyShell sh = new GroovyShell(Thread.currentThread().getContextClassLoader(), binding, cc);
             try {
                 final GroovyCodeSource codeSource = new GroovyCodeSource(path, "UTF-8");
 
-                script = (DelegatingScript) sh.parse(codeSource);
+                script = project.getGroovyScripts().parseScript(classLoader, binding, cc, codeSource);
             } catch (IOException e) {
                 throw new YABuildException(e);
             }

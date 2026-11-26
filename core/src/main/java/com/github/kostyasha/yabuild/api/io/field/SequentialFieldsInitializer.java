@@ -1,8 +1,11 @@
 package com.github.kostyasha.yabuild.api.io.field;
 
 import com.github.kostyasha.yabuild.api.Input;
+import com.github.kostyasha.yabuild.api.TaskInstance;
+import com.github.kostyasha.yabuild.api.TaskInstancesDependency;
 import com.github.kostyasha.yabuild.api.AbstractTask;
 import com.github.kostyasha.yabuild.api.io.InputProvider;
+import com.github.kostyasha.yabuild.api.io.ProductsProvider;
 import com.github.kostyasha.yabuild.api.io.field.transform.FieldTransform;
 import com.github.kostyasha.yabuild.exceptions.YABuildException;
 import org.apache.commons.lang3.reflect.FieldUtils;
@@ -10,10 +13,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.lang.reflect.Field;
-import java.util.HashSet;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * Initializes and transforms to other types Task's fields.
@@ -37,84 +40,57 @@ public class SequentialFieldsInitializer implements FieldsInitializer {
 
     @Override
     public void initializeFields(AbstractTask task) throws YABuildException {
-        try {
-            initializeTaskFields(task);
-        } catch (IllegalAccessException e) {
-            throw new YABuildException(e);
-        }
+        Map<String, Object> properties = task.getOtherProperties();
+        if (properties != null) properties.forEach((name, value) -> bind(task, name, value));
     }
 
-    private void initializeTaskFields(AbstractTask task) throws IllegalAccessException, YABuildException {
-        final Map<String, Object> otherProperties = task.getOtherProperties();
-        // bind Input parameters from DSL definition
-        if (otherProperties == null || otherProperties.isEmpty()) {
-            return;
+    @Override
+    public List<InputPreparation> planEarlyInputs(AbstractTask task) {
+        Map<String, Object> properties = task.getOtherProperties();
+        if (properties == null) return List.of();
+
+        List<InputPreparation> inputs = new ArrayList<>();
+        properties.forEach((name, value) -> {
+            List<TaskInstance> producers = new ArrayList<>();
+            Field field = FieldUtils.getField(task.getClass(), name, true);
+            if (field == null || !field.isAnnotationPresent(Input.class)) return;
+            boolean expandsFilePaths = ProductsProvider.class.isAssignableFrom(field.getType());
+            if (collectProducers(value, producers, expandsFilePaths)) {
+                inputs.add(new InputPreparation(name, List.copyOf(producers), () -> bind(task, name, value)));
+            }
+        });
+        return inputs;
+    }
+
+    private static boolean collectProducers(Object value, List<TaskInstance> producers, boolean expandsFilePaths) {
+        if (value instanceof TaskInstance producer) {
+            producers.add(producer);
+        } else if (value instanceof TaskInstancesDependency dependency) {
+            producers.addAll(dependency.getTaskInstances());
+        } else if (value instanceof Collection<?> values) {
+            for (Object element : values) {
+                if (!collectProducers(element, producers, expandsFilePaths)) return false;
+            }
+        } else {
+            // Opaque providers, closures and filesystem builders may rely on explicit depends().
+            if (value instanceof String) return !expandsFilePaths;
+            return value instanceof Number || value instanceof Boolean || value instanceof Enum<?>;
         }
+        return true;
+    }
 
-        Set<Field> taskFields = new HashSet<>();
-//        taskFields.addAll(asList(task.getClass().getDeclaredFields()));
-//        taskFields.addAll(asList(task.getClass().getFields()));
-
-        taskFields.addAll(FieldUtils.getFieldsListWithAnnotation(task.getClass(), Input.class));
-
-        for (Map.Entry<String, Object> property : otherProperties.entrySet()) {
-            final String fieldName = property.getKey();
-            Object fieldValue = property.getValue();
-            if (fieldValue == null) {
-                throw new YABuildException(String.format("Field '%s' has null value", fieldName));
-            }
-
-            // search annotated fields for this property
-            boolean foundField = false;
-
-            for (final Field field : taskFields) {
-                if (!fieldName.equals(field.getName())) {
-                    continue;
-                }
-
-                if (!field.isAnnotationPresent(Input.class)) {
-                    // process only all Inputs
-                    continue;
-                }
-
-                final Class<?> fieldClass = field.getType();
-
-                // in fact everything that FieldChange can verify are allowed.
-//                checkAllowedResultedInput(field);
-
-                if (fieldValue != null) {
-                    if (fieldValue instanceof InputProvider<?> ip) {
-                        ip.onTaskInitialize();
-                    }
-
-                    fieldValue = tryTransform(task, fieldValue, fieldClass, fieldName);
-
-//                    checkAllowedInputClass(fieldValue);
-
-//                if (value instanceof Iterable<?> it) {
-//                    for (Object o : it) {
-//                        checkAllowedInputClass(o);
-//                    }
-//                } else {
-//                    checkAllowedInputClass(value);
-//                }
-
-                    FieldUtils.writeField(task, fieldName, fieldValue, true);
-                    foundField = true;
-                } else if (field.isAnnotationPresent(Input.class)) {
-                    final Input input = field.getAnnotation(Input.class);
-                    // don't care whether it null or not
-                    if (!input.required()) {
-                        foundField = true;
-                    }
-                }
-                break;
-            }
-
-            if (!foundField) {
-                throw new IllegalStateException("Unknown field: '" + fieldName +
-                                                "' for task: '" + task.getTaskName() + "'");
-            }
+    private void bind(AbstractTask task, String name, Object value) {
+        if (value == null) throw new YABuildException("Field '" + name + "' has null value");
+        Field field = FieldUtils.getField(task.getClass(), name, true);
+        if (field == null || !field.isAnnotationPresent(Input.class)) {
+            throw new IllegalStateException("Unknown field: '" + name + "' for task: '" + task.getTaskName() + "'");
+        }
+        if (value instanceof InputProvider<?> provider) provider.onTaskInitialize();
+        Object result = tryTransform(task, value, field.getType(), name);
+        try {
+            FieldUtils.writeField(field, task, result, true);
+        } catch (IllegalAccessException e) {
+            throw new YABuildException(e);
         }
     }
 

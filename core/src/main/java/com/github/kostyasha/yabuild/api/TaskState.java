@@ -14,6 +14,24 @@ public class TaskState implements Serializable {
     private static final long serialVersionUID = 1L;
 
     Integer taskVersion;
+    private Map<String, String> implementationClasses;
+    private String implementationStrategy;
+
+    public String getImplementationStrategy() {
+        return implementationStrategy;
+    }
+
+    public void setImplementationStrategy(String strategy) {
+        implementationStrategy = strategy;
+    }
+
+    public Map<String, String> getImplementationClasses() {
+        return implementationClasses;
+    }
+
+    public void setImplementationClasses(Map<String, String> classes) {
+        implementationClasses = classes;
+    }
 
     final Map<String, Object> inputs = new HashMap<>();
 

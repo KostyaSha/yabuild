@@ -5,6 +5,7 @@ import com.github.kostyasha.yabuild.api.AbstractTask;
 import com.github.kostyasha.yabuild.api.TaskParent;
 import com.github.kostyasha.yabuild.api.TaskResult;
 import com.github.kostyasha.yabuild.api.TaskState;
+import com.github.kostyasha.yabuild.api.TaskVersionStrategy;
 import com.github.kostyasha.yabuild.api.io.field.FieldsInitializer;
 import com.github.kostyasha.yabuild.api.io.field.FieldsProcessor;
 import com.github.kostyasha.yabuild.dsl.Task;
@@ -15,7 +16,11 @@ import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.List;
+import java.util.Map;
 
 import static com.diogonunes.jcolor.Ansi.colorize;
 import static com.diogonunes.jcolor.Attribute.BLUE_TEXT;
@@ -27,6 +32,18 @@ public class DefaultTaskExecutor extends TaskExecutor {
 
     public DefaultTaskExecutor(FieldsProcessor fieldsProcessor) {
         super(fieldsProcessor);
+    }
+
+    private final Map<Class<? extends TaskVersionStrategy>, TaskVersionStrategy> strategies = new HashMap<>();
+
+    private synchronized TaskVersionStrategy strategyFor(Class<? extends TaskVersionStrategy> type) {
+        return strategies.computeIfAbsent(type, strategy -> {
+            try {
+                return strategy.getConstructor().newInstance();
+            } catch (ReflectiveOperationException e) {
+                throw new YABuildException("Cannot construct task version strategy " + strategy.getName(), e);
+            }
+        });
     }
 
     private boolean logging = true;
@@ -71,18 +88,47 @@ public class DefaultTaskExecutor extends TaskExecutor {
                     : fieldsProcessor.processFields(task);
 
             TaskState previousState = task.getPreviousState();
+            int version = annotation.version();
+            boolean automatic = version == Task.AUTO_VERSION;
+            Map<String, String> implementation = null;
+            TaskVersionStrategy strategy = automatic ? strategyFor(annotation.strategy()) : null;
+            if (automatic) {
+                try {
+                    synchronized (strategy) {
+                        implementation = Map.copyOf(strategy.snapshot(task));
+                    }
+                } catch (IOException e) {
+                    // A custom loader may execute generated classes without exposing their bytes.
+                    if (explain) reasons.add("Implementation checksum unavailable: " + e.getMessage());
+                    log.debug("Could not fingerprint task implementation", e);
+                }
+            }
+
             if (previousState == null || previousState.getTaskVersion() == null) {
                 changeStatus = ChangeStatus.NEW;
                 if (explain) {
                     reasons.add(previousState == null ? "No saved task state." : "Saved state has no task version.");
                 }
-            } else if (previousState.getTaskVersion() != annotation.version()) {
-                changeStatus = ChangeStatus.CHANGED;
-                if (explain) {
-                    reasons.add("Task version changed from " + previousState.getTaskVersion() + " to " + annotation.version() + ".");
+            } else {
+                int previousVersion = previousState.getTaskVersion();
+                // Older automatic snapshots stored a numeric version alongside their checksums.
+                boolean wasAutomatic = previousVersion == Task.AUTO_VERSION || previousState.getImplementationClasses() != null;
+                boolean changed;
+                if (automatic != wasAutomatic) {
+                    changed = true;
+                    if (explain) reasons.add(automatic ? "Switched to automatic implementation tracking."
+                            : "Switched to manual task version " + version + ".");
+                } else if (automatic) {
+                    changed = automaticVersionChanged(previousState, strategy, implementation, reasons);
                 } else {
-                    task.log("Task version changed old: ", previousState.getTaskVersion(), " new: ", annotation.version());
+                    changed = previousVersion != version;
+                    if (changed) {
+                        String message = "Task version changed from " + previousVersion + " to " + version + ".";
+                        if (explain) reasons.add(message);
+                        else task.logln(message);
+                    }
                 }
+                if (changed && changeStatus.level > ChangeStatus.CHANGED.level) changeStatus = ChangeStatus.CHANGED;
             }
 
             if (task.isAlwaysRun()) {
@@ -117,7 +163,7 @@ public class DefaultTaskExecutor extends TaskExecutor {
                 task.deleteState();
                 task.run();
                 try {
-                    task.saveState();
+                    task.saveState(implementation);
                 } catch (IOException ex) {
                     log.error("Failed to save task state", ex);
                     throw ex;
@@ -125,7 +171,7 @@ public class DefaultTaskExecutor extends TaskExecutor {
             } else {
                 log.debug("Skipping task build.");
                 // skip building
-                task.setResult(TaskResult.UPTODATE);
+                task.reusePreviousOutput();
             }
         } catch (Throwable t) {
             log.error("Failed build", t);
@@ -133,5 +179,41 @@ public class DefaultTaskExecutor extends TaskExecutor {
             task.deleteState();
             throw new TaskFailure(t);
         }
+    }
+
+    private static boolean automaticVersionChanged(TaskState previous, TaskVersionStrategy strategy,
+                                                   Map<String, String> implementation, List<String> reasons) {
+        String previousStrategy = previous.getImplementationStrategy();
+        if (previousStrategy == null) previousStrategy = ImplementationClasses.class.getName();
+        String currentStrategy = strategy.getClass().getName();
+        if (!currentStrategy.equals(previousStrategy)) {
+            if (reasons != null) {
+                reasons.add("Implementation strategy changed from " + previousStrategy + " to " + currentStrategy + ".");
+            }
+            return true;
+        }
+        return implementation == null || fingerprintsChanged(strategy.inputLabel(), previous.getImplementationClasses(),
+                implementation, reasons);
+    }
+
+    private static boolean fingerprintsChanged(String label, Map<String, String> previous, Map<String, String> current, List<String> reasons) {
+        if (previous == null) {
+            if (reasons != null) reasons.add("No saved " + label.toLowerCase(java.util.Locale.ROOT) + " checksums.");
+            return true;
+        }
+        if (previous.equals(current)) return false;
+        if (reasons != null) {
+            Set<String> names = new TreeSet<>(previous.keySet());
+            names.addAll(current.keySet());
+            for (String name : names) {
+                String reason;
+                if (!previous.containsKey(name)) reason = "added";
+                else if (!current.containsKey(name)) reason = "removed";
+                else if (!current.get(name).equals(previous.get(name))) reason = "checksum changed";
+                else continue;
+                reasons.add(label + " '" + name + "': " + reason + ".");
+            }
+        }
+        return true;
     }
 }
