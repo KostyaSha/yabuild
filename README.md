@@ -4,7 +4,7 @@
 This is PoC multi-lang multi-tool build tool, in a simple words a skeleton-puzzler allows to create tree (or like it modern to say nowadays "pipeline") of tasks.
 There are a few fundamental things:
 - tasks can return to each other any types of objects.
-- tasks can be incremental. Such tasks can find what inputs are changed, maintain it's content and return result. [Task implementation changes](docs/task-versioning.md)
+- tasks can be incremental. Such tasks can find what inputs are changed, maintain it's content and return result.
 - tasks are absolutely not java specific, if you want to work with java - use maven or gradle.
 - `Product` is a special Input/Output type which consists from File + metadata.
 - simple build process: do only what you need to achieve goal of task.
@@ -28,7 +28,7 @@ There are a few fundamental things:
   - `Product` is and object which check whether it's metadata or file checksum changed. There are a lot of cases when the file is not changed, but dependent incremental tasks need rebuild some info.
 - Enhance the readability of the build with clear method names and object builders. That also should to have javadocs.
 - Build process debugging as a regular java project (in comparison to gradle with hundreds of calls in a stacktrace).
-- Independent tasks can run in parallel. [Parallel builds](docs/parallel-builds.md)
+- Independent tasks can run in parallel.
 
 ## Known limitations
 - code completion with `.gdsl`, but it has limitations.
@@ -77,21 +77,3 @@ Execution order:
   Task output is empty, returning null.
 Total execution time: 16 ms
 ```
-
-### Build output
-
-A parallel build shows active tasks on separate status rows in an interactive terminal. When the list exceeds the display height, the last row shows how many additional tasks are active. Tasks can call `progress("Downloaded 3 of 8 layers")` to replace their status. `logln(...)` and completed lines written to the task’s `getPrintStream()` appear above the active rows with the task path.
-
-CI and redirected output automatically use ordinary lines. Select a mode explicitly with `--console=plain` or `--console=rich`. Add `--log-file build.log` in either mode to append the build events, task output and explanations to a plain UTF-8 file.
-
-For embedded builds, pass a Kotlin `BuildLogger` to `Project(projectDir, logger)` to receive typed events from either scheduler. Its `emit` method can be called by multiple workers concurrently.
-
-### Explain a build
-
-Pass `--explain` to `build` to see the reason for each task's execution or reuse.
-
-```shell
-java -jar extensions/target/extensions-1.0-SNAPSHOT-jar-with-dependencies.jar build --explain -p extensions/src/test/resources/projects/input_files/ //:task1
-```
-
-After changing `src/files/test.txt`, the explanation includes `Input 'inputFiles': contents changed for 'test.txt'.` File paths are relative to their destination in the input collection. A destination rename appears as a removal and an addition.
