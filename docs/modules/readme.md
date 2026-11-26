@@ -4,7 +4,10 @@ Module contains services which accessed via "service name" variable.
 `tasks` is a builtin module which allows to use tasks functionality.
 
 ## Tasks
-Tasks service provide multiple methods to work with a tasks. Task reference is uses `bazel` syntax `//module/sudmodule:taskname`
+The `tasks` service registers and configures tasks. Use a path such as
+`//module/submodule:taskName` to refer to a task from another module.
+The engine validates dependencies when loading the project and schedules the
+requested targets and their prerequisites.
 
 
 ### register
@@ -46,4 +49,20 @@ tasks.modify("//module:task4") {
     input = "task4 from 'module' will be modified from any place"
 }
 ```
+
+## Task inputs and outputs
+
+A task can pass its `@Output` value to a downstream task's `@Input`. Use a
+serializable value for outputs saved in incremental state. A `Product`
+describes a file with a destination path and metadata. Incremental file
+inputs can detect changes to content or metadata.
+
+Task extensions can supply a `FieldTransform` to convert an input value to
+the type its task expects and a `FieldChange` to compare the value with
+previously saved state. [Explain a build](../build-explain.md) shows how
+these checks affect execution.
+
+Task implementations can call another task through `AbstractTask.callTask`
+and consume its output. The called task uses the same task executor and
+can maintain its own incremental state.
 
