@@ -3,6 +3,7 @@ package com.github.kostyasha.yabuild.idea;
 import com.intellij.execution.configurations.GeneralCommandLine;
 import com.intellij.execution.process.KillableProcessHandler;
 import com.intellij.execution.process.ProcessEvent;
+import com.intellij.execution.process.ProcessHandler;
 import com.intellij.execution.process.ProcessListener;
 import com.intellij.execution.process.ProcessOutputType;
 import com.intellij.ide.plugins.PluginManagerCore;
@@ -93,14 +94,23 @@ final class BuildProcess implements AutoCloseable {
         var tail = new EventTail();
         try (var input = Files.newInputStream(file)) {
             do {
-                ProgressManager.checkCanceled();
-                if (disposed.getAsBoolean()) throw new ProcessCanceledException();
+                checkCanceled(disposed);
                 tail.drain(input, session);
             } while (!process.waitFor(50));
+            checkCanceled(disposed);
             tail.drain(input, session);
+            checkCanceled(disposed);
             if (process.getExitCode() != 0) throw new IOException("YABuild exited with code " + process.getExitCode());
             if (tail.line.size() != 0) throw new IOException("Truncated YABuild event");
             return session.complete(loading);
+        }
+    }
+
+    private void checkCanceled(BooleanSupplier disposed) {
+        ProgressManager.checkCanceled();
+        if (disposed.getAsBoolean() || session.isStopRequested()
+                || Boolean.TRUE.equals(process.getUserData(ProcessHandler.TERMINATION_REQUESTED))) {
+            throw new ProcessCanceledException();
         }
     }
 

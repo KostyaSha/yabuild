@@ -73,7 +73,7 @@ record TaskDebugProfile(Path directory, String task, int jobs, com.intellij.open
                 throw new ExecutionException(e);
             }
 
-            // The debugger owns startNotify and Stop. Drain structured events independently for Build View.
+            // The debugger owns startNotify. Drain structured events independently for Build View.
             ApplicationManager.getApplication().executeOnPooledThread(() -> {
                 try (build) {
                     build.await(project::isDisposed);

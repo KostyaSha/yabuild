@@ -14,9 +14,11 @@ import com.intellij.build.events.FinishEvent;
 import com.intellij.build.events.ProgressBuildEvent;
 import com.intellij.build.events.impl.FailureResultImpl;
 import com.intellij.build.events.impl.SuccessResultImpl;
+import com.intellij.build.process.BuildProcessHandler;
 import com.intellij.build.progress.BuildProgress;
 import com.intellij.build.progress.BuildProgressDescriptor;
 import com.intellij.build.progress.BuildProgressDescriptorImpl;
+import com.intellij.execution.actions.StopProcessAction;
 import com.intellij.execution.process.ProcessHandler;
 import com.intellij.execution.process.ProcessOutputType;
 import com.intellij.icons.AllIcons;
@@ -35,6 +37,7 @@ import org.jetbrains.annotations.NotNull;
 
 import javax.swing.JTree;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -56,7 +59,7 @@ final class BuildSession {
     private final Project project;
     private final String title;
     private final BuildViewManager view;
-    private ProcessHandler process;
+    private final BuildStopHandler stopHandler = new BuildStopHandler();
     private TestRunSession tests;
     private final BuildProgress<BuildProgressDescriptor> root;
     private final Path directory;
@@ -74,6 +77,7 @@ final class BuildSession {
         var descriptor = new DefaultBuildDescriptor(new Object(), title, directory.toString(), System.currentTimeMillis());
         descriptor.setActivateToolWindowWhenAdded(!loading);
         descriptor.setActivateToolWindowWhenFailed(true);
+        descriptor.withProcessHandler(stopHandler, null);
         // IDEA includes restart actions in the Build popup even with multiple rows selected.
         descriptor.withRestartAction(forceRerun(actions, null));
         descriptor.withContextAction(node -> {
@@ -141,7 +145,12 @@ final class BuildSession {
     }
 
     void bindProcess(ProcessHandler handler) {
-        process = handler;
+        stopHandler.bind(handler);
+    }
+
+    boolean isStopRequested() {
+        return stopHandler.isProcessTerminating()
+                || Boolean.TRUE.equals(stopHandler.getUserData(ProcessHandler.TERMINATION_REQUESTED));
     }
 
     void event(String line) throws IOException {
@@ -216,7 +225,7 @@ final class BuildSession {
                         var build = view.getBuildView(root.getId());
                         if (build != null) build.addFilter(BuildTreeFilters.getSUCCESSFUL_STEPS_FILTER());
                     }, project.getDisposed());
-                    tests = TestRunSession.open(project, title + " · Tests", process);
+                    tests = TestRunSession.open(project, title + " · Tests", stopHandler);
                 }
             }
             case "RUN_FINISHED" -> {
@@ -257,6 +266,7 @@ final class BuildSession {
         }
         if (tests != null) tests.finish(0);
         root.finish();
+        stopHandler.finish(0);
         return paths;
     }
 
@@ -270,6 +280,34 @@ final class BuildSession {
         } else {
             root.output(error + "\n", ProcessOutputType.STDERR);
             root.fail(System.currentTimeMillis(), error);
+        }
+        stopHandler.finish(1);
+    }
+
+    // Build owns this handler's console. The real process and JSON events already route output.
+    private final class BuildStopHandler extends BuildProcessHandler {
+        private volatile ProcessHandler delegate;
+
+        void bind(ProcessHandler process) {
+            delegate = process;
+            if (isStopRequested()) StopProcessAction.stopProcess(process);
+        }
+
+        void finish(int exitCode) {
+            delegate = null;
+            notifyProcessTerminated(exitCode);
+        }
+
+        @Override public String getExecutionName() { return title; }
+        @Override public OutputStream getProcessInput() { return null; }
+        @Override public boolean detachIsDefault() { return false; }
+
+        @Override protected void destroyProcessImpl() {
+            StopProcessAction.stopProcess(delegate);
+        }
+
+        @Override protected void detachProcessImpl() {
+            notifyProcessDetached();
         }
     }
 }

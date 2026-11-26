@@ -3,6 +3,7 @@ package com.github.kostyasha.yabuild.idea;
 import com.intellij.execution.ExecutionException;
 import com.intellij.execution.executors.DefaultDebugExecutor;
 import com.intellij.execution.process.ProcessEvent;
+import com.intellij.execution.process.ProcessHandler;
 import com.intellij.execution.process.ProcessListener;
 import com.intellij.execution.runners.ExecutionEnvironmentBuilder;
 import com.intellij.execution.runners.ProgramRunner;
@@ -369,14 +370,17 @@ public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
                                 process.addProcessListener(new ProcessListener() {
                                     @Override
                                     public void processTerminated(@NotNull ProcessEvent event) {
-                                        done.complete(resultText(event.getExitCode()));
+                                        done.complete(resultText(process, event.getExitCode()));
                                     }
                                 });
                                 Integer exit = process.getExitCode();
-                                if (exit != null) done.complete(resultText(exit));
+                                if (exit != null) done.complete(resultText(process, exit));
                             }
 
-                            private String resultText(int code) {
+                            private String resultText(ProcessHandler process, int code) {
+                                if (Boolean.TRUE.equals(process.getUserData(ProcessHandler.TERMINATION_REQUESTED))) {
+                                    return "Cancelled";
+                                }
                                 return code == 0 ? "Finished " + task : "Debug process exited with code " + code;
                             }
 
