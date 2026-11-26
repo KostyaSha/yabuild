@@ -44,7 +44,7 @@ tasks {
     register("test", EmptyTask::class) {
         depends("//extensions:test", "//tests:test")
     }
-    val jars = listOf("//extensions:jar", "//groovy-dsl:jar", "//kotlin-dsl:jar", "//core:jar")
+    val jars = listOf("//extensions:jar", "//groovy-dsl:jar", "//kotlin-dsl:jar", "//core:jar", "//test-runner:jar")
     fatJar("fatJar") {
         val runtime = jars + "//:runtime-deps"
         depends(runtime)

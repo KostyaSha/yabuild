@@ -29,7 +29,8 @@ class ConsoleBuildLogger @JvmOverloads constructor(
 
     @Synchronized
     override fun emit(event: BuildEvent) {
-        if (event is BuildEvent.Test && event.kind != BuildEvent.Test.Kind.OUTPUT) return
+        // The test runner publishes console output as task messages.
+        if (event is BuildEvent.Test) return
         if (interactive) clearRows()
         val line = when (event) {
             is BuildEvent.Progress -> "> Executing ${clean(event.task)} ${clean(event.detail)}".replace('\n', ' ')
@@ -44,8 +45,7 @@ class ConsoleBuildLogger @JvmOverloads constructor(
                 active.remove(event.task)
                 "${clean(event.task)} ${event.result.message}"
             }
-            is BuildEvent.Test -> clean(requireNotNull(event.text)).removeSuffix("\n").lines()
-                .joinToString("\n") { "[${clean(event.task)}] $it" }
+            is BuildEvent.Test -> return
         }
         file?.apply { write(line + "\n"); flush() }
         val rendered = if (interactive) colorLine(event, line) else line
@@ -65,7 +65,7 @@ class ConsoleBuildLogger @JvmOverloads constructor(
             }
             is BuildEvent.Message -> if (event.isError) RED else return line
             is BuildEvent.InputPrepared -> return line
-            is BuildEvent.Test -> if (event.stderr) RED else return line
+            is BuildEvent.Test -> return line
         }
         return "$color$line$RESET"
     }

@@ -12,6 +12,7 @@
         <module>core</module>
         <module>groovy-dsl</module>
         <module>kotlin-dsl</module>
+        <module>test-runner</module>
         <module>extensions</module>
         <module>tests</module>
     </modules>

@@ -165,8 +165,17 @@ class JvmDocsTask : AbstractTask() {
     }
 }
 
-@Task(sharedTypes = [JvmSourceTask::class])
+@Task(JvmTestSpec::class, sharedTypes = [JvmSourceTask::class])
 class JvmModuleTestTask : AbstractTask() {
+    @Input(required = false)
+    var parallelism: String? = null
+
+    @Input(required = false)
+    var forks: String? = null
+
+    @Input(required = false)
+    var reuseForks: Boolean? = null
+
     override val isAlwaysRun get() = true
 
     override fun doBuild() {
@@ -183,8 +192,14 @@ class JvmModuleTestTask : AbstractTask() {
         val mainResources = requireNotNull(module.getTask("resources")).dir("resources").absoluteFile
         val classpath = listOf(testResources, mainResources, main.dir("classes").absoluteFile) +
             tests.libraries(base) + main.libraries(base)
-        runJUnit(module, getFullPath(), base, tests.javaHome, testClasses, classpath)
+        runJUnit(module, getFullPath(), base, tests.javaHome, testClasses, classpath, parallelism, forks, reuseForks)
     }
+}
+
+class JvmTestSpec(task: TaskInstance) : TaskSpec(task) {
+    var parallelism by input(JvmModuleTestTask::parallelism, null)
+    var forks by input(JvmModuleTestTask::forks, null)
+    var reuseForks by input(JvmModuleTestTask::reuseForks, null)
 }
 
 class JvmResourcesSpec(task: TaskInstance) : TaskSpec(task) {

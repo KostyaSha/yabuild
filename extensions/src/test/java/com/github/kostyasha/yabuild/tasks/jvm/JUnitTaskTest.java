@@ -7,6 +7,8 @@ import com.github.kostyasha.yabuild.test.TempDirResourcesFactory;
 import com.github.kostyasha.yabuild.test.TestResources;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.File;
 import java.io.IOException;
@@ -14,6 +16,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -57,8 +61,12 @@ class JUnitTaskTest {
                 "--events-file", events.toString(), "--log-file", log.toString(), "//:test")).isNotZero();
         var mapper = new ObjectMapper();
         Map<String, JsonNode> records = new HashMap<>();
+        var taskLog = new StringBuilder();
         for (String line : Files.readAllLines(events)) {
             var record = mapper.readTree(line);
+            if (record.path("type").asText().equals("message") && record.path("task").asText().equals("//:test")) {
+                taskLog.append(record.path("text").asText()).append('\n');
+            }
             if (!record.path("type").asText().equals("test")) continue;
             assertThat(record.path("task").asText()).isEqualTo("//:test");
             records.put(record.path("kind").asText() + ":" + record.path("name").asText(), record);
@@ -76,7 +84,111 @@ class JUnitTaskTest {
         assertThat(records.get("SKIPPED:skipped()").path("text").asText()).isEqualTo("skipped on purpose");
         assertThat(records.get("FINISHED:passes()").path("durationMillis").isNumber()).isTrue();
         assertThat(records).containsKeys("RUN_STARTED:", "RUN_FINISHED:");
-        assertThat(Files.readString(log)).contains("only in fails", "вывод [one]|");
+        assertThat(taskLog.toString()).contains("only in fails", "вывод [one]|", "1 tests failed", "1 tests successful");
+        assertThat(Files.readString(log)).containsOnlyOnce("only in fails").containsOnlyOnce("вывод [one]|");
+    }
+
+    @Test
+    void runsJupiterTestsInParallel(@TestResources(subdir = "projects/junit")
+            @TempDir(factory = TempDirResourcesFactory.class) Path project) throws IOException {
+        writeClasspath(project);
+        var config = project.resolve("yabuild_module.kts");
+        Files.writeString(config, Files.readString(config).replace("junit(\"test\") {",
+                "junit(\"test\") {\n        parallelism = \"2\""));
+        Files.writeString(project.resolve("src/test/java/ExampleTest.java"), """
+                import java.util.concurrent.CountDownLatch;
+                import java.util.concurrent.TimeUnit;
+                import org.junit.jupiter.api.Test;
+                import static org.junit.jupiter.api.Assertions.assertTrue;
+
+                class ExampleTest {
+                    static final CountDownLatch bothTestsStarted = new CountDownLatch(2);
+                    @Test void first() throws InterruptedException { awaitOtherTest(); }
+                    @Test void second() throws InterruptedException { awaitOtherTest(); }
+                    void awaitOtherTest() throws InterruptedException {
+                        bothTestsStarted.countDown();
+                        assertTrue(bothTestsStarted.await(10, TimeUnit.SECONDS));
+                    }
+                }
+                """);
+        var log = project.resolve("build.log");
+        assertThat(CLI.getCommandLine().execute("build", "-p", project.toString(),
+                "--log-file", log.toString(), "//:test")).isZero();
+        assertThat(Files.readString(log)).contains("2 tests successful");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void runsClassesInConcurrentForks(boolean reuseForks, @TestResources(subdir = "projects/junit")
+            @TempDir(factory = TempDirResourcesFactory.class) Path project) throws IOException {
+        writeClasspath(project);
+        var config = project.resolve("yabuild_module.kts");
+        Files.writeString(config, Files.readString(config).replace("junit(\"test\") {",
+                "junit(\"test\") {\n        forks = \"2\"\n        reuseForks = " + reuseForks));
+        Files.writeString(project.resolve("src/test/java/ExampleTest.java"), """
+                import java.nio.file.Files;
+                import java.nio.file.Path;
+                import org.junit.jupiter.api.Nested;
+                import org.junit.jupiter.api.Test;
+                import static org.junit.jupiter.api.Assertions.assertFalse;
+                import static org.junit.jupiter.api.Assertions.assertTrue;
+
+                class ExampleTest {
+                    @Test void first() throws Exception { ForkFixture.meet("first", "second"); }
+                    @Nested class NestedTests {
+                        @Test void nested() throws Exception { ForkFixture.record("nested"); }
+                    }
+                }
+                class SecondTest {
+                    @Test void second() throws Exception { ForkFixture.meet("second", "first"); }
+                }
+                class ThirdTest {
+                    @Test void third() throws Exception {
+                        ForkFixture.record("third");
+                        assertFalse(Files.exists(Path.of("third-fails")));
+                    }
+                }
+                class ForkFixture {
+                    static void record(String name) throws Exception {
+                        Files.writeString(Path.of(name + ".pid"), Long.toString(ProcessHandle.current().pid()));
+                    }
+                    static void meet(String name, String peer) throws Exception {
+                        record(name);
+                        var other = Path.of(peer + ".pid");
+                        for (int i = 0; i < 200 && !Files.exists(other); i++) Thread.sleep(50);
+                        assertTrue(Files.exists(other), "Expected concurrent test class " + peer);
+                    }
+                }
+                """);
+
+        var events = project.resolve("forks.jsonl");
+        assertThat(CLI.getCommandLine().execute("build", "-p", project.toString(),
+                "--events-file", events.toString(), "//:test")).isZero();
+        var pids = new HashSet<String>();
+        for (var name : List.of("first", "second", "third")) {
+            pids.add(Files.readString(project.resolve(name + ".pid")));
+        }
+        assertThat(pids).hasSize(reuseForks ? 2 : 3);
+        assertThat(Files.readString(project.resolve("nested.pid"))).isEqualTo(Files.readString(project.resolve("first.pid")));
+
+        var mapper = new ObjectMapper();
+        var ids = new HashSet<String>();
+        var summary = false;
+        for (var line : Files.readAllLines(events)) {
+            var record = mapper.readTree(line);
+            if (record.path("kind").asText().equals("STARTED")) {
+                assertThat(record.path("id").asText()).startsWith("fork-");
+                assertThat(ids.add(record.path("id").asText())).isTrue();
+            }
+            summary |= record.path("text").asText().equals("JUnit totals: 4 found, 4 passed, 0 failed, 0 skipped, 0 aborted");
+        }
+        assertThat(summary).isTrue();
+
+        Files.createFile(project.resolve("third-fails"));
+        var log = project.resolve("failure.log");
+        assertThat(CLI.getCommandLine().execute("build", "-p", project.toString(),
+                "--log-file", log.toString(), "//:test")).isNotZero();
+        assertThat(Files.readString(log)).contains("JUnit totals: 4 found, 3 passed, 1 failed");
     }
 
     private static void writeClasspath(Path project) throws IOException {

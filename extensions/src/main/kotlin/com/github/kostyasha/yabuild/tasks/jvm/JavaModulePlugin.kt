@@ -39,7 +39,7 @@ class JavaPluginSpec internal constructor(module: Module) {
     val testResources = tasks.register("testResources", JvmResourcesTask::class.java).spec<JvmResourcesSpec>().apply {
         sourceScope = "test"
     }
-    val test = tasks.register("test", JvmModuleTestTask::class.java).spec<TaskSpec>().apply {
+    val test = tasks.register("test", JvmModuleTestTask::class.java).spec<JvmTestSpec>().apply {
         depends("testJavac", "testResources", "resources")
     }
     val build = tasks.register("build", EmptyTask::class.java).spec<TaskSpec>().apply {

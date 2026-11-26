@@ -1,4 +1,4 @@
-package com.github.kostyasha.yabuild.tasks.jvm;
+package com.github.kostyasha.testrunner;
 
 import org.junit.platform.engine.TestExecutionResult;
 import org.junit.platform.engine.reporting.ReportEntry;
@@ -10,20 +10,18 @@ import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.io.UncheckedIOException;
-import java.nio.ByteBuffer;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
-import java.util.stream.Stream;
 
-/** Loaded by JUnit in the forked test JVM from an isolated listener JAR. */
-public final class JUnitEventListener implements TestExecutionListener {
-    private final Path file = Path.of(System.getProperty("yabuild.junit.events"));
+/** Publishes JUnit Platform events in the runner protocol. */
+final class JUnitEventListener implements TestExecutionListener {
+    private final Path file;
+
+    JUnitEventListener(Path file) {
+        this.file = file;
+    }
     private final Map<String, Long> started = new HashMap<>();
     private TestPlan plan;
 
@@ -72,16 +70,9 @@ public final class JUnitEventListener implements TestExecutionListener {
     }
 
     private void emit(String kind, TestIdentifier test, String value, String extra) {
-        byte[][] fields = Stream.of(kind, test.getUniqueId(), test.getParentId().orElse(""),
-                        test.getDisplayName(), Boolean.toString(test.isContainer()), value, extra)
-                .map(field -> field.getBytes(StandardCharsets.UTF_8)).toArray(byte[][]::new);
-        int size = Arrays.stream(fields).mapToInt(field -> Integer.BYTES + field.length).sum();
-        var record = ByteBuffer.allocate(Integer.BYTES + size).putInt(size);
-        for (var field : fields) {
-            record.putInt(field.length).put(field);
-        }
         try {
-            Files.write(file, record.array(), StandardOpenOption.APPEND);
+            TestEventFile.append(file, new TestEvent(TestEvent.Kind.valueOf(kind), test.getUniqueId(),
+                    test.getParentId().orElse(""), test.getDisplayName(), test.isContainer(), value, extra));
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

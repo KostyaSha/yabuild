@@ -148,10 +148,12 @@ to run the tests against the production classes, or `//module:build` to do both.
 The test branch uses the module's `test` scope or the conventional
 `src/test/java`, `src/test/kotlin`, and `src/test/resources` directories.
 Set `testJavac.classpath`, `testJavac.classpathFile`, or `testJavac.moduleJars`
-to add the JUnit Platform Console Launcher, the test engine, and any other
+to add the JUnit Platform Launcher, the test engine, and any other
 test dependencies. Add task-produced libraries to `testJavac.depends(...)`.
 Production libraries are also available to tests. Modules with no compiled
-test classes skip the JUnit launch.
+test classes skip the JUnit launch. Set `test.forks = "4"` inside
+`plugins.applyJava { ... }` to distribute test classes across up to four JVMs.
+Use `test.reuseForks = false` for a fresh JVM per test class.
 
 To run `signJar`, set `signJar.keystore` to the module-relative keystore
 path and set `signJar.alias`. Supply the store password through
@@ -216,7 +218,8 @@ separate JVM. It uses the module's `test` source scope by default and makes
 that scope's resources available on the test classpath. If the scope is
 absent, it uses `src/test/java`, `src/test/kotlin`, and `src/test/resources`.
 
-Include JUnit Platform Console and the test engine in the task's classpath.
+Include `junit-platform-launcher` and a test engine such as
+`junit-jupiter-engine` in the task's classpath.
 For example, `//:test-deps` can be a Maven download task that supplies those
 artifacts.
 
@@ -227,9 +230,23 @@ tasks {
     junit("test") {
         moduleJars = listOf("jar", "//:test-deps")
         depends(moduleJars)
+        forks = "4"
+        reuseForks = true
     }
 }
 ```
 
-The task fails the build if a test fails or no tests are discovered.
-[JUnit Platform Console](https://docs.junit.org/5.10.3/user-guide/index.html#running-tests-console-launcher)
+The task fails the build if a test fails or no tests are discovered. Test
+output, failures and the summary appear in the task log. `forks` is a positive
+integer string and defaults to `"1"`. By default, each fork runs its assigned
+group of classes in one JVM. With `reuseForks = false`, each test class gets
+a fresh JVM and `forks` still limits how many run at once. Nested tests stay
+with their outer class. Test engines whose discovery plans cannot be split by
+class run as a unit. Forks share the module's working directory.
+
+The optional `parallelism` input sets the JUnit Jupiter pool size within each
+test JVM. When it is omitted, Jupiter uses the suite's JUnit configuration.
+`--jobs` controls parallel YABuild tasks independently.
+
+The [test-runner module](../test-runner/README.md) provides the forked process
+runner and JUnit adapter as a separate library.

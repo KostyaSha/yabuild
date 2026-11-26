@@ -1,20 +1,33 @@
 package com.github.kostyasha.yabuild.tasks.jvm
 
+import com.github.kostyasha.testrunner.JUnitRunner
+import com.github.kostyasha.testrunner.TestEvent
+import com.github.kostyasha.yabuild.api.Input
 import com.github.kostyasha.yabuild.api.TaskInstance
 import com.github.kostyasha.yabuild.api.module.Module
 import com.github.kostyasha.yabuild.dsl.Task
 import com.github.kostyasha.yabuild.dsl.kts.TasksDsl
 import com.github.kostyasha.yabuild.exceptions.YABuildException
+import com.github.kostyasha.yabuild.logging.BuildEvent
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
 
-fun TasksDsl.junit(name: String, configure: JvmCompileSpec.() -> Unit = {}): TaskInstance =
-    register(name, JUnitTask::class, JvmCompileSpec::class, configure)
+fun TasksDsl.junit(name: String, configure: JUnitSpec.() -> Unit = {}): TaskInstance =
+    register(name, JUnitTask::class, JUnitSpec::class, configure)
 
 /** Compiles the module's tests and runs them in a separate JUnit Platform JVM. */
-@Task(JvmCompileSpec::class)
+@Task(JUnitSpec::class)
 class JUnitTask : JvmSourceTask() {
+    @Input(required = false)
+    var parallelism: String? = null
+
+    @Input(required = false)
+    var forks: String? = null
+
+    @Input(required = false)
+    var reuseForks: Boolean? = null
+
     override val isAlwaysRun get() = true
 
     override fun doBuild() {
@@ -29,25 +42,59 @@ class JUnitTask : JvmSourceTask() {
         } catch (e: IOException) {
             throw YABuildException("JUnit tests failed in ${module.getPath()}: ${e.message}", e)
         }
-        runJUnit(module, getFullPath(), base, javaHome, classes, scope.resources.map(base::resolve) + libraries(base))
+        runJUnit(module, getFullPath(), base, javaHome, classes, scope.resources.map(base::resolve) + libraries(base),
+            parallelism, forks, reuseForks)
     }
 }
 
-internal fun runJUnit(module: Module, task: String, base: File, javaHome: String, classes: File, libraries: List<File>) {
-    val classpath = (listOf(classes) + libraries).distinct().joinToString(File.pathSeparator) { it.path }
-    val arguments = listOf(
-        "org.junit.platform.console.ConsoleLauncher", "execute",
-        "--disable-banner", "--disable-ansi-colors", "--details=summary", "--fail-if-no-tests",
-        "--include-classname=.*", "--scan-class-path=${classes.path}"
-    )
+class JUnitSpec(task: TaskInstance) : JvmCompileSpec(task) {
+    var parallelism by input(JUnitTask::parallelism, null)
+    var forks by input(JUnitTask::forks, null)
+    var reuseForks by input(JUnitTask::reuseForks, null)
+}
+
+internal fun runJUnit(
+    module: Module, task: String, base: File, javaHome: String, classes: File, libraries: List<File>,
+    parallelism: String?, forks: String?, reuseForks: Boolean?
+) {
+    val threads = parallelism?.let { positiveJUnitInput("parallelism", it) }
+    val workers = forks?.let { positiveJUnitInput("forks", it) } ?: 1
+    val logger = module.project.buildLogger
+    val reportsTests = logger.reportsTests()
+    val java = jdkCommand(base, javaHome, "java", emptyList()).single()
+    if (reportsTests) logger.emit(BuildEvent.Test(task, BuildEvent.Test.Kind.RUN_STARTED))
+    var error: String? = null
     try {
-        val logger = module.project.buildLogger
-        if (logger.reportsTests()) {
-            JUnitEvents(task, logger).run(base, javaHome, classpath, arguments)
-        } else {
-            runJdkTool(base, javaHome, "java", listOf("-ea", "-cp", classpath) + arguments)
-        }
+        val exit = JUnitRunner.run(File(java).toPath(), base.toPath(), classes.toPath(), libraries.map(File::toPath),
+            threads, workers, reuseForks ?: true,
+            { event -> if (reportsTests) logger.emit(event.toBuildEvent(task)) },
+            { line -> logger.emit(BuildEvent.Message(task, line)) }
+        )
+        if (exit != 0) throw IOException("Command exit code: $exit")
     } catch (e: IOException) {
+        error = e.message
         throw YABuildException("JUnit tests failed in ${module.getPath()}: ${e.message}", e)
+    } catch (e: InterruptedException) {
+        error = "JUnit run interrupted"
+        throw e
+    } finally {
+        if (reportsTests) {
+            logger.emit(BuildEvent.Test(task, BuildEvent.Test.Kind.RUN_FINISHED, text = error))
+        }
     }
+}
+
+private fun positiveJUnitInput(name: String, value: String): Int =
+    value.toIntOrNull()?.takeIf { it > 0 }
+        ?: throw YABuildException("JUnit $name must be a positive integer: $value")
+
+private fun TestEvent.toBuildEvent(task: String): BuildEvent.Test {
+    val kind = BuildEvent.Test.Kind.valueOf(kind().name)
+    return BuildEvent.Test(
+        task, kind, id(), parentId().ifEmpty { null }, name(), suite(),
+        durationMillis = value().takeIf { kind == BuildEvent.Test.Kind.FINISHED }?.toLong(),
+        text = value().takeIf { kind in setOf(BuildEvent.Test.Kind.OUTPUT, BuildEvent.Test.Kind.FAILED, BuildEvent.Test.Kind.SKIPPED) },
+        details = extra().takeIf { kind == BuildEvent.Test.Kind.FAILED },
+        stderr = kind == BuildEvent.Test.Kind.OUTPUT && extra() == "stderr"
+    )
 }
