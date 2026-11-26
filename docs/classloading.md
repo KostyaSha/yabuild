@@ -7,7 +7,7 @@ Set `isolation` in a project script to choose the default for tasks, project ser
 | `IsolationMode.NONE` | Uses the existing implementation class. Built artifacts requested in this mode share the consuming module's class loader. |
 | `IsolationMode.CLASSLOADER` | Each registration gets a private class loader for its implementation, helpers and resources on its private classpath. Registrations can use different versions of a dependency and keep separate static fields. |
 
-Tasks and plugins registered by class default to `NONE`. A plugin supplied by a producer task defaults to `CLASSLOADER`. An explicit default on the project or module also applies to producer-built plugins.
+Tasks and plugins registered by class default to `NONE`. Tasks and plugins supplied by a producer task default to `CLASSLOADER`. They also inherit an explicit project or module policy.
 
 ## Groovy DSL
 
@@ -58,6 +58,39 @@ module {
 ```
 
 Module plugins are constructed when `plugins.init` runs, so set the module default before that call. Tasks pick up the effective policy when the build materializes them. Changing the policy ID between builds invalidates saved task state.
+
+## Registering a task from a project-built JAR
+
+Use `registerFromJar(name, producer, className)` when the implementation is built from project sources. The producer returns a `Product` for a single JAR or a `ProductsProvider` containing the implementation and its runtime dependencies. The class must extend `AbstractTask`, have a public zero-argument constructor, and carry the usual `@Task` annotation.
+
+In a Groovy module, the configuration block has access to the implementation's annotated task spec.
+
+```groovy
+import static com.github.kostyasha.yabuild.api.isolation.IsolationMode.CLASSLOADER
+
+tasks.registerFromJar("compile", "//build-tools:jar", "example.CompileTask") {
+    isolation = CLASSLOADER
+    description = "Compile the application"
+}
+```
+
+The equivalent Kotlin registration uses the same producer path and binary class name.
+
+```kotlin
+import com.github.kostyasha.yabuild.api.isolation.IsolationMode
+import com.github.kostyasha.yabuild.dsl.kts.YabuildDsl.module
+
+module {
+    tasks {
+        registerFromJar("compile", "//build-tools:jar", "example.CompileTask") {
+            isolation = IsolationMode.CLASSLOADER
+            description = "Compile the application"
+        }
+    }
+}
+```
+
+A clean `build //app:compile` builds the producer and its prerequisites during module configuration so YABuild can read the task spec. Registrations that reference the same producer reuse its output for that project load. A producer in the consumer's own module must already be registered at the call site. Subsequent builds use the usual incremental state and task version strategy.
 
 ## Sharing types and extending the policy
 

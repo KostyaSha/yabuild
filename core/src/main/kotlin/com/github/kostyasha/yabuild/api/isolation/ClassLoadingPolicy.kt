@@ -40,6 +40,11 @@ class ClassLoadingRequest internal constructor(
     fun sharedLoader(): ClassLoader {
         if (additionalUrls.isEmpty()) return parent
         val realm = requireNotNull(module).realm
+        // A task spec can construct a declared contract from the producer JAR during configuration.
+        // Publish the same contract definition when the task chooses the shared module realm.
+        if (parent !== realm) {
+            for (name in sharedTypes) realm.importFrom(parent, name)
+        }
         additionalUrls.forEach(realm::addURL)
         return realm
     }

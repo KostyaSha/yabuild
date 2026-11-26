@@ -68,6 +68,9 @@ def cl = context(ctype: "groovy.lang.Closure", scope: closureScope(isArg: true))
 //def cl = context(ctype: 'com.github.kostyasha.yabuild.dsl.TasksSpec',
 //        scope: closureScope(isArg: true))
 contributor(cl, {
+    if (enclosingCall("registerFromJar") != null) {
+        delegatesTo(findClass('com.github.kostyasha.yabuild.dsl.TaskSpec'))
+    }
     def call = enclosingCall("register")
     if (call != null) {
         def argList = PsiTreeUtil.getChildOfType(call, GrArgumentListImpl)

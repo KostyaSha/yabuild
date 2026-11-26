@@ -30,6 +30,7 @@ There are a few fundamental things:
 - Build process debugging as a regular java project (in comparison to gradle with hundreds of calls in a stacktrace).
 - Independent tasks can run in parallel.
 - Tasks and plugins support configurable [class loader isolation](docs/classloading.md) in both DSLs.
+- Both DSLs can [register a task from a JAR built by another task](docs/classloading.md#registering-a-task-from-a-project-built-jar).
 
 ## Known limitations
 - code completion with `.gdsl`, but it has limitations.
@@ -37,9 +38,6 @@ There are a few fundamental things:
 
 ## Partially implemented:
 - Ability extend DSL space with custom plugins i.e. `Configuration` access to yaml files (like `ext` in gradle). Right now `tasks` is an object in a module.
-
-## WIP
-- Contribute project-created tasks at runtime.
 
 ## TODO
 - During groovy AST transformation store line number for future error reporting and ide integration (jump to task defition).

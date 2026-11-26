@@ -42,6 +42,7 @@ import com.github.kostyasha.yabuild.api.module.Module
 import com.github.kostyasha.yabuild.api.module.ModuleRegistry
 import com.github.kostyasha.yabuild.build.BuildPlan
 import com.github.kostyasha.yabuild.build.BuildPlanExecutor
+import com.github.kostyasha.yabuild.build.BuiltClasspaths
 import com.github.kostyasha.yabuild.build.DefaultTaskExecutor
 import com.github.kostyasha.yabuild.build.SequentialBuildPlanExecutor
 import com.github.kostyasha.yabuild.dsl.ConfigurationLanguages
@@ -129,12 +130,14 @@ open class Project @JvmOverloads constructor(
         val classpath = buildList {
             addAll(urls)
             type?.protectionDomain?.codeSource?.location?.let(::add)
-            if (parent is URLClassLoader && parent !== baseClassLoader) addAll(parent.urLs)
+            if (type != null && parent is URLClassLoader && parent !== baseClassLoader) addAll(parent.urLs)
         }.distinct()
         val sharedTypes = type?.getAnnotation(Task::class.java)?.sharedTypes.orEmpty().map { it.java.name }.toSet()
         val inMemory = type != null && type.protectionDomain?.codeSource?.location == null
         return policy.loader(ClassLoadingRequest(this, module, name, parent, classpath, urls, sharedTypes, inMemory))
     }
+
+    internal val builtClasspaths = BuiltClasspaths(this)
 
     open val classWorld: ClassWorld = ClassWorld()
 
@@ -295,8 +298,10 @@ open class Project @JvmOverloads constructor(
 
     open fun createBuildPlan(taskPath: String?): BuildPlan {
         val graphTaskNode = if (taskPath == null) null else TaskPathResolver.fromTaskPath(taskPath)
-        val subGraphForTask: Graph<GraphTaskNode, GraphTaskEdge> = mGraph.getSubGraphForTask(graphTaskNode)
+        return planForGraph(mGraph.getSubGraphForTask(graphTaskNode))
+    }
 
+    internal fun planForGraph(subGraphForTask: Graph<GraphTaskNode, GraphTaskEdge>): BuildPlan {
         val buildOrder: ArrayList<GraphTaskNode> = TasksGraph.generateBuildOrder(subGraphForTask)
         if (this.isDebug) {
             TasksGraph.printBuildOrder(buildOrder, printStream)

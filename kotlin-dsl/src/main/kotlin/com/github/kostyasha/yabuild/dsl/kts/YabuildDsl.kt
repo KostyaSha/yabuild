@@ -115,9 +115,16 @@ class TasksDsl internal constructor(private val module: Module) {
         taskClass: Class<T>,
         action: TaskDsl.() -> Unit = {}
     ): TaskInstance {
-        val taskInstance = module.tasksPlugin.DSL.register(name, taskClass)
+        return configure(module.tasksPlugin.DSL.register(name, taskClass), action)
+    }
+
+    fun registerFromJar(
+        name: String, producer: String, className: String, action: TaskDsl.() -> Unit = {}
+    ): TaskInstance = configure(module.tasksPlugin.DSL.registerFromJar(name, producer, className), action)
+
+    private fun configure(taskInstance: TaskInstance, action: TaskDsl.() -> Unit): TaskInstance {
         val taskSpec = taskInstance.taskSpec
-            ?: throw IllegalStateException("Task '$name' was registered without a TaskSpec")
+            ?: throw IllegalStateException("Task '${taskInstance.taskName}' was registered without a TaskSpec")
         TaskDsl(module, taskSpec).action()
         taskSpec.postBind()
         return taskInstance

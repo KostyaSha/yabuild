@@ -5,10 +5,8 @@ import com.github.kostyasha.yabuild.api.IndentPrintStream
 import com.github.kostyasha.yabuild.api.Project
 import com.github.kostyasha.yabuild.api.TaskInstance
 import com.github.kostyasha.yabuild.api.TaskParent
-import com.github.kostyasha.yabuild.api.TaskResult
+import com.github.kostyasha.yabuild.api.TaskPath
 import com.github.kostyasha.yabuild.api.action.ModifyAction
-import com.github.kostyasha.yabuild.api.io.Product
-import com.github.kostyasha.yabuild.api.io.ProductsProvider
 import com.github.kostyasha.yabuild.api.isolation.ClassLoadingPolicy
 import com.github.kostyasha.yabuild.dsl.ModuleSpec
 import com.github.kostyasha.yabuild.exceptions.YABuildException
@@ -91,21 +89,8 @@ open class Module(
         if (modulePath != null) {
             val producerPath = TaskPathResolver.normalizeToAbsolutePath(modulePath)
             val entry = requireNotNull(pluginId as String?) { "Missing pluginId for $producerPath" }
-            val target = producerPath + ":" + requireNotNull(taskName) { "Missing plugin task for $producerPath" }
-            AllModulesSpecLoader(project).loadModuleSpecsForTask(producerPath)
-            val producer = project.moduleRegistry.getOrCreateModule(producerPath)
-            val output = synchronized(project.mGraph) {
-                project.mGraph.fillModules(mutableMapOf(producerPath to producer))
-                val plan = project.executeTask(target)
-                if (plan.result == TaskResult.FAIL) throw YABuildException("Failed to build plugin task $target")
-                plan.lastTask.output
-            }
-            val products = when (output) {
-                is ProductsProvider -> output.get()
-                is Product -> listOf(output)
-                else -> throw YABuildException("Plugin task $target must return Product or ProductsProvider")
-            }
-            val urls = products.mapTo(linkedSetOf()) { it.srcFile.toURI().toURL() }
+            val producer = TaskPath(requireNotNull(taskName) { "Missing plugin task for $producerPath" }, producerPath)
+            val urls = project.builtClasspaths.resolve(this, producer).toMutableSet()
             pluginInstance = ClassModulePluginInstance(bindAs, entry, urls, this)
         } else if (pluginClass != null) {
             pluginInstance = ClassModulePluginInstance(bindAs, pluginClass as Class<*>, mutableSetOf<URL>(), this)

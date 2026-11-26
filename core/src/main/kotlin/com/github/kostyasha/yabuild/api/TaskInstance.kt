@@ -1,14 +1,18 @@
 package com.github.kostyasha.yabuild.api
 
+import com.github.kostyasha.yabuild.api.isolation.IsolationMode
 import com.github.kostyasha.yabuild.api.isolation.withContextLoader
 import com.github.kostyasha.yabuild.api.module.Module
 import com.github.kostyasha.yabuild.dsl.ScriptActions
 import com.github.kostyasha.yabuild.dsl.TaskDeclaration
 import com.github.kostyasha.yabuild.dsl.TaskSpec
+import java.net.URL
 import java.util.ArrayList
 
 /** A task registration can be referenced before its implementation is known. */
 open class TaskInstance(open val module: Module?, open var taskClass: Class<out AbstractTask>?) {
+    internal var builtClasspath: List<URL> = emptyList()
+
     var declaration: TaskDeclaration? = null
         internal set
 
@@ -44,8 +48,9 @@ open class TaskInstance(open val module: Module?, open var taskClass: Class<out 
             checkNotNull(taskClass) { "Task " + taskName + " wasn't registered" }
 
             val owner = checkNotNull(module) { "Can't create a real Task, because TaskInstance contains null module!" }
-            val policy = taskSpec?.isolation ?: owner.isolation ?: owner.project.isolation
-            val loader = owner.project.implementationLoader(policy, owner, taskClass.name, taskClass)
+            val policy = taskSpec?.isolation ?: owner.isolation ?: owner.project.configuredIsolation
+                ?: if (builtClasspath.isEmpty()) IsolationMode.NONE else IsolationMode.CLASSLOADER
+            val loader = owner.project.implementationLoader(policy, owner, taskClass.name, taskClass, builtClasspath)
             val task = withContextLoader(loader) {
                 loader.loadClass(taskClass.name).asSubclass(AbstractTask::class.java).getDeclaredConstructor().newInstance()
             }

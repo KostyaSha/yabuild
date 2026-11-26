@@ -2,6 +2,10 @@ package com.github.kostyasha.yabuild.plugins.module
 
 import com.github.kostyasha.yabuild.api.AbstractTask
 import com.github.kostyasha.yabuild.api.TaskInstance
+import com.github.kostyasha.yabuild.api.TaskPath
+import com.github.kostyasha.yabuild.api.isolation.IsolationMode
+import com.github.kostyasha.yabuild.api.isolation.withContextLoader
+import com.github.kostyasha.yabuild.exceptions.YABuildException
 import com.github.kostyasha.yabuild.api.action.ModifyAction
 import com.github.kostyasha.yabuild.api.module.Module
 import com.github.kostyasha.yabuild.api.module.ModuleRegistry
@@ -15,6 +19,7 @@ import com.github.kostyasha.yabuild.tasks.ProductsScriptedTask
 import com.github.kostyasha.yabuild.tasks.ScriptedTask
 import com.github.kostyasha.yabuild.utils.TaskPathResolver
 import java.lang.reflect.InvocationTargetException
+import java.net.URL
 import java.util.ArrayList
 import java.util.HashMap
 import java.util.concurrent.ConcurrentHashMap
@@ -205,6 +210,38 @@ open class TasksModulePlugin(name: String?, module: Module, moduleRegistry: Modu
                 args.put("exec", exec)
             }
             return register<ProductsScriptedTask>(args, taskName, ProductsScriptedTask::class.java, null)
+        }
+
+        // Specs and @Task.sharedTypes from the same bundle have one identity within the module.
+        // The execution loader is selected later, after DSL configuration and modifications.
+        private val declarationLoaders = mutableMapOf<List<URL>, ClassLoader>()
+
+        /** Load the task's annotated spec before binding the configuration block. */
+        @JvmOverloads
+        fun registerFromJar(name: String, producer: String, className: String, body: Any? = null): TaskInstance {
+            val source = TaskPath.parse(module, producer)
+            require(!source.path.isNullOrBlank() && !source.taskName.isNullOrBlank() && !producer.endsWith(':')) {
+                "Invalid classpath producer '$producer' for $name"
+            }
+            val urls = module.project.builtClasspaths.resolve(module, source)
+            val type = try {
+                val loader = synchronized(declarationLoaders) {
+                    declarationLoaders.getOrPut(urls) {
+                        module.project.implementationLoader(IsolationMode.CLASSLOADER, module, className, urls = urls)
+                    }
+                }
+                loader.loadClass(className).also {
+                    if (it.protectionDomain.codeSource?.location !in urls) throw ClassNotFoundException(className)
+                }
+            } catch (e: ClassNotFoundException) {
+                throw YABuildException("Cannot find task class $className in the output of ${source.fullPath}", e)
+            }
+            return withContextLoader(type.classLoader) {
+                require(AbstractTask::class.java.isAssignableFrom(type) && type.isAnnotationPresent(Task::class.java)) {
+                    "$className from ${source.fullPath} must extend AbstractTask and have @Task"
+                }
+                register(name, type.asSubclass(AbstractTask::class.java), body).also { it.builtClasspath = urls }
+            }
         }
 
         open fun <T : AbstractTask> register(
