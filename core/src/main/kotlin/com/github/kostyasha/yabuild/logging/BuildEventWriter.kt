@@ -30,7 +30,7 @@ internal class BuildEventWriter(private val writer: Writer) : BuildLogger {
     override fun emit(event: BuildEvent) = write(when (event) {
         is BuildEvent.Progress -> mapOf("type" to "progress", "task" to event.task, "detail" to event.detail)
         is BuildEvent.InputPrepared -> mapOf("type" to "inputPrepared", "task" to event.task, "field" to event.field)
-        is BuildEvent.Message -> buildMap {
+        is BuildEvent.Message -> buildMap<String, Any?> {
             put("type", "message")
             put("task", event.task)
             put("text", event.text)

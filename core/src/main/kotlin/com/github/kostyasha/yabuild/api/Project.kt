@@ -426,10 +426,6 @@ open class Project @JvmOverloads constructor(
     }
 
     companion object {
-        init {
-            System.setProperty("slf4j.provider", "ch.qos.logback.classic.spi.LogbackServiceProvider")
-        }
-
         @JvmField
         val log: Logger? = LoggerFactory.getLogger(Project::class.java)
 

@@ -61,7 +61,6 @@ There are a few fundamental things:
 
 # output of 3 chained tasks that pass input/output to each other
 Running task: //:task
-SLF4J(I): Attempting to load provider "ch.qos.logback.classic.spi.LogbackServiceProvider" specified via "slf4j.provider" system property
 Execution order:
  -> //:out
  -> //:input-output
