@@ -4,40 +4,68 @@ import com.intellij.codeInsight.daemon.DaemonCodeAnalyzer;
 import com.intellij.codeInsight.daemon.LineMarkerInfo;
 import com.intellij.codeInsight.daemon.LineMarkerProvider;
 import com.intellij.icons.AllIcons;
+import com.intellij.openapi.actionSystem.ActionGroup;
+import com.intellij.openapi.actionSystem.DefaultActionGroup;
 import com.intellij.openapi.editor.markup.GutterIconRenderer;
 import com.intellij.openapi.fileEditor.FileDocumentManager;
 import com.intellij.openapi.project.DumbAware;
+import com.intellij.openapi.project.DumbAwareAction;
 import com.intellij.openapi.project.Project;
-import com.intellij.openapi.ui.popup.JBPopupFactory;
 import com.intellij.openapi.util.Key;
-import com.intellij.openapi.vfs.LocalFileSystem;
 import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.psi.PsiElement;
 import com.intellij.psi.PsiWhiteSpace;
-import com.intellij.ui.awt.RelativePoint;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Consumer;
+import java.nio.file.Path;
 
 public final class TaskGutterProvider implements LineMarkerProvider, DumbAware {
+    @FunctionalInterface
+    interface TaskLauncher {
+        void execute(String task, boolean debug);
+    }
+
     private record FileTasks(long stamp, Map<Integer, List<String>> byLine) {}
-    private record Index(Map<VirtualFile, FileTasks> files, Consumer<String> run) {}
+    private record Index(Path root, List<String> paths, Map<VirtualFile, FileTasks> files,
+                         Map<String, TaskSource> sources, TaskLauncher launcher) {}
     private static final Key<Index> INDEX = Key.create("yabuild.taskDeclarations");
 
-    static void publish(Project project, List<BuildSession.Declaration> declarations, Consumer<String> run) {
+    static void publish(Project project, Path root, List<String> paths, Map<String, TaskSource> sources,
+                        TaskLauncher launcher) {
         var files = new HashMap<VirtualFile, FileTasks>();
-        for (var declaration : declarations) {
-            var file = LocalFileSystem.getInstance().findFileByNioFile(declaration.file());
-            if (file == null) continue;
-            var tasks = files.computeIfAbsent(file, f -> new FileTasks(f.getModificationStamp(), new HashMap<>()));
-            tasks.byLine().computeIfAbsent(declaration.line(), line -> new ArrayList<>()).add(declaration.task());
-        }
-        project.putUserData(INDEX, new Index(files, run));
+        sources.forEach((name, source) -> {
+            var tasks = files.computeIfAbsent(source.file(), f -> new FileTasks(source.stamp(), new HashMap<>()));
+            tasks.byLine().computeIfAbsent(source.line(), line -> new ArrayList<>()).add(name);
+        });
+        project.putUserData(INDEX, new Index(root, List.copyOf(paths), files, sources, launcher));
         DaemonCodeAnalyzer.getInstance(project).restart();
+    }
+
+    static TaskSource declaration(Project project, String task) {
+        var index = project.getUserData(INDEX);
+        return index == null || task == null ? null : index.sources().get(task);
+    }
+
+    static List<String> paths(Project project) {
+        var index = project.getUserData(INDEX);
+        return index == null ? List.of() : index.paths();
+    }
+
+    static Path root(Project project) {
+        var index = project.getUserData(INDEX);
+        return index == null ? null : index.root();
+    }
+
+    static String declarationModule(Project project, VirtualFile file) {
+        var index = project.getUserData(INDEX);
+        if (index == null) return null;
+        var modules = index.sources().entrySet().stream().filter(entry -> entry.getValue().file().equals(file))
+                .map(entry -> entry.getKey().substring(0, entry.getKey().lastIndexOf(':'))).distinct().toList();
+        return modules.size() == 1 ? modules.get(0) : null;
     }
 
     static void clear(Project project) {
@@ -68,15 +96,41 @@ public final class TaskGutterProvider implements LineMarkerProvider, DumbAware {
         for (int i = document.getLineStartOffset(line); i < offset; i++) {
             if (!Character.isWhitespace(text.charAt(i))) return null;
         }
-        String label = names.size() == 1 ? "Run " + names.get(0) : "Run YABuild task…";
-        Consumer<String> run = name -> {
-            if (project.getUserData(INDEX) == index && file.getModificationStamp() == tasks.stamp()
-                    && !manager.isDocumentUnsaved(document)) index.run().accept(name);
+        String label = names.size() == 1 ? "Run or debug " + names.get(0) : "Run or debug YABuild task";
+        TaskLauncher launch = (name, debug) -> {
+            if (!project.isDisposed() && project.getUserData(INDEX) == index && file.isValid()
+                    && file.getModificationStamp() == tasks.stamp() && !manager.isDocumentUnsaved(document)) {
+                index.launcher().execute(name, debug);
+            }
         };
-        return new LineMarkerInfo<>(element, range, AllIcons.Actions.Execute, ignored -> label, (event, ignored) -> {
-            if (names.size() == 1) run.accept(names.get(0));
-            else JBPopupFactory.getInstance().createPopupChooserBuilder(names).setTitle(label)
-                    .setItemChosenCallback(run::accept).createPopup().show(new RelativePoint(event));
-        }, GutterIconRenderer.Alignment.LEFT, () -> label);
+        return new LineMarkerInfo<>(element, range, AllIcons.Actions.Execute, ignored -> label, null,
+                GutterIconRenderer.Alignment.LEFT, () -> label) {
+            @Override
+            public GutterIconRenderer createGutterRenderer() {
+                return new LineMarkerGutterIconRenderer<>(this) {
+                    @Override
+                    public ActionGroup getPopupMenuActions() {
+                        return taskActions(names, launch);
+                    }
+
+                    @Override
+                    public boolean isNavigateAction() {
+                        return true;
+                    }
+                };
+            }
+        };
+    }
+
+    private static ActionGroup taskActions(List<String> names, TaskLauncher launch) {
+        var group = new DefaultActionGroup();
+        for (String name : names) {
+            if (group.getChildrenCount() > 0) group.addSeparator();
+            group.add(DumbAwareAction.create("Run '" + name + "'", AllIcons.Actions.Execute,
+                    event -> launch.execute(name, false)));
+            group.add(DumbAwareAction.create("Debug '" + name + "'", AllIcons.Actions.StartDebugger,
+                    event -> launch.execute(name, true)));
+        }
+        return group;
     }
 }

@@ -1,0 +1,93 @@
+package com.github.kostyasha.yabuild.idea;
+
+import com.intellij.icons.AllIcons;
+import com.intellij.ui.ColoredTreeCellRenderer;
+import com.intellij.ui.treeStructure.Tree;
+import org.jetbrains.annotations.NotNull;
+
+import javax.swing.JTree;
+import javax.swing.tree.DefaultMutableTreeNode;
+import javax.swing.tree.DefaultTreeModel;
+import javax.swing.tree.TreePath;
+import javax.swing.tree.TreeSelectionModel;
+import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.List;
+
+final class TaskTree extends Tree {
+    private record TaskItem(String fullPath) {
+        @Override
+        public String toString() {
+            return fullPath.substring(fullPath.indexOf(':') + 1);
+        }
+    }
+
+    TaskTree() {
+        super(new DefaultTreeModel(null));
+        setRootVisible(true);
+        setShowsRootHandles(true);
+        getSelectionModel().setSelectionMode(TreeSelectionModel.SINGLE_TREE_SELECTION);
+        setCellRenderer(new ColoredTreeCellRenderer() {
+            @Override
+            public void customizeCellRenderer(@NotNull JTree tree, Object value, boolean selected, boolean expanded,
+                                              boolean leaf, int row, boolean hasFocus) {
+                if (!(value instanceof DefaultMutableTreeNode node)) return;
+                var item = node.getUserObject();
+                if (item == null) return;
+                append(item.toString());
+                if (item instanceof TaskItem) {
+                    setIcon(AllIcons.Nodes.Method);
+                } else {
+                    setIcon(node.isRoot() ? AllIcons.Nodes.Project : AllIcons.Nodes.Module);
+                }
+            }
+        });
+    }
+
+    String selectedTask() {
+        if (getLastSelectedPathComponent() instanceof DefaultMutableTreeNode node
+                && node.getUserObject() instanceof TaskItem task) {
+            return task.fullPath();
+        }
+        return null;
+    }
+
+    void clearTasks() {
+        setModel(new DefaultTreeModel(null));
+        getEmptyText().setText("Sync to load tasks from a YABuild project");
+    }
+
+    void showTasks(Path directory, List<String> paths) {
+        String previous = selectedTask();
+        Path name = directory.getFileName();
+        var root = new DefaultMutableTreeNode(name == null ? directory.toString() : name.toString());
+        var modules = new HashMap<String, DefaultMutableTreeNode>();
+        TreePath selection = null;
+        for (String path : paths) {
+            var parent = root;
+            String modulePath = path.substring(2, path.indexOf(':'));
+            String prefix = "";
+            if (!modulePath.isEmpty()) {
+                for (String segment : modulePath.split("/")) {
+                    prefix += "/" + segment;
+                    var module = modules.get(prefix);
+                    if (module == null) {
+                        module = new DefaultMutableTreeNode(segment);
+                        parent.add(module);
+                        modules.put(prefix, module);
+                    }
+                    parent = module;
+                }
+            }
+            var leaf = new DefaultMutableTreeNode(new TaskItem(path), false);
+            parent.add(leaf);
+            if (path.equals(previous)) selection = new TreePath(leaf.getPath());
+        }
+        setModel(new DefaultTreeModel(root, true));
+        expandRow(0);
+        if (selection != null) {
+            setSelectionPath(selection);
+            scrollPathToVisible(selection);
+        }
+    }
+}

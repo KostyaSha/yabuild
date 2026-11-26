@@ -8,7 +8,7 @@ import com.intellij.execution.process.ProcessOutputType;
 import com.intellij.ide.plugins.PluginManagerCore;
 import com.intellij.openapi.extensions.PluginId;
 import com.intellij.openapi.progress.ProcessCanceledException;
-import com.intellij.openapi.progress.ProgressIndicator;
+import com.intellij.openapi.progress.ProgressManager;
 import com.intellij.openapi.util.Key;
 import com.intellij.openapi.util.SystemInfo;
 import com.intellij.util.EnvironmentUtil;
@@ -23,9 +23,21 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 
-final class BuildProcess {
-    static List<String> run(Path directory, String task, int jobs, BuildSession session,
-                            ProgressIndicator indicator, BooleanSupplier disposed) throws Exception {
+final class BuildProcess implements AutoCloseable {
+    final KillableProcessHandler process;
+    private final Path file;
+    private final BuildSession session;
+    private final boolean loading;
+
+    private BuildProcess(KillableProcessHandler process, Path file, BuildSession session, boolean loading) {
+        this.process = process;
+        this.file = file;
+        this.session = session;
+        this.loading = loading;
+    }
+
+    static BuildProcess create(Path directory, String task, int jobs, BuildSession session, String vmOption, List<String> rerun)
+            throws IOException, com.intellij.execution.ExecutionException {
         Path file = Files.createTempFile("yabuild-events-", ".jsonl");
         try {
             var plugin = PluginManagerCore.getPlugin(PluginId.getId("com.github.kostyasha.yabuild"));
@@ -33,38 +45,51 @@ final class BuildProcess {
             String jdk = EnvironmentUtil.getEnvironmentMap().get("JAVA_HOME");
             String java = SystemInfo.isWindows ? "java.exe" : "java";
             if (jdk != null && !jdk.isBlank()) java = Path.of(jdk, "bin", java).toString();
+            boolean loading = task == null && rerun.isEmpty();
             var command = new GeneralCommandLine(java, "-jar", cli.toString(),
-                    task == null ? "list" : "build", "-p", directory.toString(), "--events-file", file.toString())
+                    loading ? "list" : "build", "-p", directory.toString(), "--events-file", file.toString())
                     .withWorkingDirectory(directory).withCharset(StandardCharsets.UTF_8);
-            if (task != null) command.addParameters("-j", String.valueOf(jobs), task);
+            if (!loading) command.addParameters("-j", String.valueOf(jobs));
+            if (!rerun.isEmpty()) command.addParameters("--rerun", String.join(",", rerun));
+            if (task != null) command.addParameter(task);
+            if (vmOption != null) command.getParametersList().prepend(vmOption);
             var process = new KillableProcessHandler(command);
-            try {
-                process.addProcessListener(new ProcessListener() {
-                    @Override
-                    public void onTextAvailable(@NotNull ProcessEvent event, @NotNull Key outputType) {
-                        if (outputType == ProcessOutputType.STDOUT || outputType == ProcessOutputType.STDERR) {
-                            session.output(event.getText(), (ProcessOutputType) outputType);
-                        }
+            process.addProcessListener(new ProcessListener() {
+                @Override
+                public void onTextAvailable(@NotNull ProcessEvent event, @NotNull Key outputType) {
+                    if (outputType == ProcessOutputType.STDOUT || outputType == ProcessOutputType.STDERR) {
+                        session.output(event.getText(), (ProcessOutputType) outputType);
                     }
-                });
-                process.startNotify();
-                var tail = new EventTail();
-                try (var input = Files.newInputStream(file)) {
-                    do {
-                        indicator.checkCanceled();
-                        if (disposed.getAsBoolean()) throw new ProcessCanceledException();
-                        tail.drain(input, session);
-                    } while (!process.waitFor(50));
-                    tail.drain(input, session);
-                    if (process.getExitCode() != 0) throw new IOException("YABuild exited with code " + process.getExitCode());
-                    if (tail.line.size() != 0) throw new IOException("Truncated YABuild event");
-                    return session.complete(task == null);
                 }
-            } finally {
-                if (!process.isProcessTerminated()) {
-                    process.killProcess();
-                    process.waitFor(5000);
-                }
+            });
+            return new BuildProcess(process, file, session, loading);
+        } catch (com.intellij.execution.ExecutionException | RuntimeException e) {
+            Files.deleteIfExists(file);
+            throw e;
+        }
+    }
+
+    List<String> await(BooleanSupplier disposed) throws IOException {
+        var tail = new EventTail();
+        try (var input = Files.newInputStream(file)) {
+            do {
+                ProgressManager.checkCanceled();
+                if (disposed.getAsBoolean()) throw new ProcessCanceledException();
+                tail.drain(input, session);
+            } while (!process.waitFor(50));
+            tail.drain(input, session);
+            if (process.getExitCode() != 0) throw new IOException("YABuild exited with code " + process.getExitCode());
+            if (tail.line.size() != 0) throw new IOException("Truncated YABuild event");
+            return session.complete(loading);
+        }
+    }
+
+    @Override
+    public void close() throws IOException {
+        try {
+            if (!process.isProcessTerminated()) {
+                process.killProcess();
+                process.waitFor(5000);
             }
         } finally {
             Files.deleteIfExists(file);

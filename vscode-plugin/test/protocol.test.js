@@ -1,0 +1,65 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { Events } = require('../src/cli');
+const { Build, taskTree } = require('../src/model');
+
+test('keeps split UTF-8 and validates the first and last records', () => {
+    const records = [{ type: 'protocol', version: 1 }, { type: 'message', text: 'Привет\n世界' }];
+    const result = [];
+    const events = new Events(record => result.push(record));
+    for (const byte of Buffer.from(records.map(record => JSON.stringify(record) + '\n').join(''))) {
+        events.push(Buffer.from([byte]));
+    }
+    events.finish();
+    assert.deepEqual(result, records);
+    const bad = new Events(() => {});
+    assert.throws(() => bad.push(Buffer.from('{"type":"protocol","version":2}\n')), /Unsupported/);
+    events.push(Buffer.from('{"type":'));
+    assert.throws(() => events.finish(), /Incomplete/);
+});
+
+test('keeps identically named tasks under their own modules and root', () => {
+    const { root, tasks } = taskTree('/tmp/sample', ['//:check', '//lib/api:check', '//lib:check']);
+    assert.equal(root.label, 'sample');
+    assert.equal(root.children[0], tasks.get('//:check'));
+    const lib = root.children[1];
+    assert.equal(lib.children[0].children[0], tasks.get('//lib/api:check'));
+    assert.equal(lib.children[1], tasks.get('//lib:check'));
+});
+
+test('interleaved messages and results update the corresponding build row', () => {
+    const build = new Build('parallel');
+    for (const task of ['//:slow', '//:fast', '//:slow']) build.accept({ type: 'message', task, text: task });
+    build.accept({ type: 'finished', task: '//:fast', result: 'SUCCESS' });
+    build.accept({ type: 'finished', task: '//:slow', result: 'FAIL' });
+    assert.deepEqual(build.root.children.map(row => [row.status, row.logs]), [
+        ['FAIL', ['//:slow', '//:slow']], ['SUCCESS', ['//:fast']]
+    ]);
+});
+
+test('build rows use declarations from their own invocation, including rows created during loading', () => {
+    const build = new Build('//:consumer');
+    const dependency = build.accept({ type: 'progress', task: '//sub:task', detail: 'Preparing' });
+    const included = { file: '/project/sub/shared.groovy', line: 5 };
+    const root = { file: '/project/yabuild_module.kts', line: 10 };
+    build.setTasks(new Map([['//sub:task', { source: included }], ['//:task', { source: root }]]));
+    build.accept({ type: 'finished', task: '//sub:task', result: 'SUCCESS' });
+    assert.equal(dependency.source, included);
+    assert.equal(build.accept({ type: 'progress', task: '//:task', detail: 'Running' }).source, root);
+    assert.equal(build.accept({ type: 'finished', task: '//:unknown', result: 'FAIL' }).source, undefined);
+    assert.equal(build.root.source, undefined);
+});
+
+test('a dependency row targets its own module and build folder even without a declaration', () => {
+    const build = new Build('//:consumer', '/workspace/first');
+    const other = new Build('//:consumer', '/workspace/second');
+    const event = { type: 'finished', task: '//lib:test', result: 'FAIL' };
+    const row = build.accept(event);
+    const otherRow = other.accept(event);
+    build.setTasks(new Map([['//lib:test', {}]]));
+    assert.deepEqual(build.targetForRow(row), { root: '/workspace/first', task: '//lib:test' });
+    assert.equal(build.targetForRow(otherRow), undefined);
+    assert.equal(build.targetForRow(build.root), undefined);
+    const nested = build.accept({ ...event, task: '//lib:test:[inner]' });
+    assert.equal(build.targetForRow(nested), undefined);
+});

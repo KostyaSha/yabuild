@@ -5,37 +5,128 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.intellij.build.DefaultBuildDescriptor;
 import com.intellij.build.BuildViewManager;
+import com.intellij.build.BuildTreeConsoleView;
+import com.intellij.build.ExecutionNode;
 import com.intellij.build.FilePosition;
 import com.intellij.build.events.MessageEvent;
+import com.intellij.build.events.FinishEvent;
+import com.intellij.build.events.ProgressBuildEvent;
+import com.intellij.build.events.impl.FailureResultImpl;
+import com.intellij.build.events.impl.SuccessResultImpl;
 import com.intellij.build.progress.BuildProgress;
 import com.intellij.build.progress.BuildProgressDescriptor;
 import com.intellij.build.progress.BuildProgressDescriptorImpl;
 import com.intellij.execution.process.ProcessOutputType;
+import com.intellij.icons.AllIcons;
+import com.intellij.openapi.actionSystem.ActionGroup;
+import com.intellij.openapi.actionSystem.ActionUpdateThread;
+import com.intellij.openapi.actionSystem.AnActionEvent;
+import com.intellij.openapi.actionSystem.PlatformCoreDataKeys;
+import com.intellij.openapi.actionSystem.DefaultActionGroup;
+import com.intellij.openapi.project.DumbAwareAction;
 import com.intellij.openapi.project.Project;
+import com.intellij.openapi.vfs.LocalFileSystem;
+import com.intellij.openapi.wm.StatusBar;
+import com.intellij.util.ui.tree.TreeUtil;
+import org.jetbrains.annotations.NotNull;
 
+import javax.swing.JTree;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 final class BuildSession {
-    record Declaration(String task, Path file, int line) {}
+    interface TaskActions {
+        DefaultActionGroup forTask(Path directory, String path);
+        boolean canRerun();
+        void rerun(Path directory, List<String> paths);
+    }
 
-    final List<Declaration> declarations = new ArrayList<>();
+    volatile Map<String, TaskSource> declarations = Map.of();
+    private final BuildViewManager view;
     private final BuildProgress<BuildProgressDescriptor> root;
     private final Path directory;
     private final Map<String, BuildProgress<?>> active = new HashMap<>();
+    private volatile Set<String> runnablePaths = Set.of();
     private boolean header;
     private List<String> paths;
 
-    BuildSession(Project project, Path directory, String title, boolean loading) {
+    BuildSession(Project project, Path directory, String title, boolean loading, TaskActions actions) {
         this.directory = directory;
         var descriptor = new DefaultBuildDescriptor(new Object(), title, directory.toString(), System.currentTimeMillis());
         descriptor.setActivateToolWindowWhenAdded(!loading);
         descriptor.setActivateToolWindowWhenFailed(true);
+        // IDEA includes restart actions in the Build popup even with multiple rows selected.
+        descriptor.withRestartAction(forceRerun(actions, null));
+        descriptor.withContextAction(node -> {
+            String path = taskPath(node);
+            if (path == null) return ActionGroup.EMPTY_GROUP;
+            var group = actions.forTask(directory, path);
+            group.add(forceRerun(actions, path));
+            var source = declarations.get(path);
+            if (source != null) {
+                group.add(DumbAwareAction.create("Go to Declaration", AllIcons.Actions.EditSource, event -> {
+                    if (!source.open(project)) StatusBar.Info.set("Run the build again to update the declaration location", project);
+                }));
+            }
+            return group;
+        });
+        view = project.getService(BuildViewManager.class);
         root = BuildViewManager.createBuildProgress(project).start(new BuildProgressDescriptorImpl(descriptor));
+    }
+
+    private String taskPath(ExecutionNode node) {
+        // Direct task rows are below the build node and invisible tree root.
+        var parent = node == null ? null : node.getParent();
+        if (parent == null || parent.getParent() == null || parent.getParent().getParent() != null) return null;
+        String path = node.getName();
+        return path != null && runnablePaths.contains(path) ? path : null;
+    }
+
+    private DumbAwareAction forceRerun(TaskActions actions, String singlePath) {
+        return new DumbAwareAction("Force Rerun", "Reset the selected tasks’ cached state and run them",
+                AllIcons.Actions.Rerun) {
+            @Override
+            public @NotNull ActionUpdateThread getActionUpdateThread() {
+                return ActionUpdateThread.EDT;
+            }
+
+            @Override
+            public void update(@NotNull AnActionEvent event) {
+                var paths = selectedPaths(event);
+                event.getPresentation().setVisible(!paths.isEmpty());
+                event.getPresentation().setEnabled(actions.canRerun());
+                event.getPresentation().setText(paths.size() > 1 ? "Force Rerun " + paths.size() + " Tasks" : "Force Rerun");
+            }
+
+            @Override
+            public void actionPerformed(@NotNull AnActionEvent event) {
+                var paths = selectedPaths(event);
+                if (!paths.isEmpty() && actions.canRerun()) actions.rerun(directory, paths);
+            }
+
+            private List<String> selectedPaths(AnActionEvent event) {
+                var component = event.getData(PlatformCoreDataKeys.CONTEXT_COMPONENT);
+                if (component instanceof JTree tree) {
+                    if (singlePath != null || !"BuildView".equals(event.getPlace())) return List.of();
+                    var selection = tree.getSelectionPaths();
+                    if (selection == null) return List.of();
+                    return Arrays.stream(selection)
+                            .map(path -> taskPath(TreeUtil.getLastUserObject(ExecutionNode.class, path)))
+                            .filter(java.util.Objects::nonNull).distinct().toList();
+                }
+                // The split Build view currently supplies a single node through its context action.
+                return singlePath != null && event.getData(BuildTreeConsoleView.COMPONENT_KEY) != null
+                        ? List.of(singlePath) : List.of();
+            }
+        };
     }
 
     void event(String line) throws IOException {
@@ -54,34 +145,39 @@ final class BuildSession {
             case "tasks" -> {
                 paths = new ArrayList<>();
                 JsonObject locations = record.getAsJsonObject("declarations");
-                declarations.clear();
+                var sources = new LinkedHashMap<String, TaskSource>();
                 for (JsonElement item : record.getAsJsonArray("paths")) {
                     String name = item.getAsString();
                     paths.add(name);
                     if (locations != null && locations.has(name)) {
                         var source = locations.getAsJsonObject(name);
-                        declarations.add(new Declaration(name, directory.resolve(source.get("file").getAsString()).normalize(),
-                                source.get("line").getAsInt()));
+                        Path location = directory.resolve(source.get("file").getAsString()).normalize();
+                        int lineNumber = source.get("line").getAsInt();
+                        var file = LocalFileSystem.getInstance().findFileByNioFile(location);
+                        if (file != null && lineNumber > 0) sources.put(name, new TaskSource(file, lineNumber, file.getModificationStamp()));
                     }
                 }
+                declarations = Collections.unmodifiableMap(sources);
+                runnablePaths = Set.copyOf(paths);
             }
             case "message" -> {
                 var node = path == null ? root : task(path);
                 showMessage(node, directory, record);
             }
-            case "progress" -> task(path).progress(path + "  " + record.get("detail").getAsString());
+            case "progress" -> view.onEvent(root.getId(), ProgressBuildEvent.builder(task(path).getId(), path)
+                    .withParentId(root.getId()).withHint(record.get("detail").getAsString()).build());
             case "inputPrepared" -> task(path).output("Prepared input '" + record.get("field").getAsString() + "'\n",
                     ProcessOutputType.STDOUT);
             case "finished" -> {
                 var node = task(path);
                 String result = record.get("result").getAsString();
-                String title = path + "  " + result;
-                long now = System.currentTimeMillis();
-                switch (result) {
-                    case "SUCCESS", "UPTODATE" -> node.finish(now, result.equals("UPTODATE"), title);
-                    case "FAIL" -> node.fail(now, title);
+                var outcome = switch (result) {
+                    case "SUCCESS", "UPTODATE" -> new SuccessResultImpl(result.equals("UPTODATE"));
+                    case "FAIL" -> new FailureResultImpl();
                     default -> throw new IOException("Unknown task result: " + result);
-                }
+                };
+                view.onEvent(root.getId(), FinishEvent.builder(node.getId(), path, outcome)
+                        .withParentId(root.getId()).withHint(result).build());
                 active.remove(path);
             }
         }

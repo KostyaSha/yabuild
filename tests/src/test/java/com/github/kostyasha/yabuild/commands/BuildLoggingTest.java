@@ -54,7 +54,7 @@ class BuildLoggingTest {
 
     @Test
     @ResourceLock(Resources.SYSTEM_OUT)
-    void cliMirrorsParallelOutputToPlainFile(@TestResources(subdir = "projects/parallel")
+    void cliMirrorsParallelOutputToPlainFile(@TestResources(subdir = "fixtures/parallel_interleaving")
                                              @TempDir(factory = TempDirResourcesFactory.class) Path project) throws Exception {
         Path file = project.resolve("build.log");
         Files.writeString(file, "previous build\n");

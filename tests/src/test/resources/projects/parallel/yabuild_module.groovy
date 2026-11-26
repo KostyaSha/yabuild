@@ -3,18 +3,6 @@ package projects.parallel
 import com.github.kostyasha.yabuild.api.*
 import com.github.kostyasha.yabuild.api.io.StringProvider
 import com.github.kostyasha.yabuild.dsl.Task
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
-
-class Signals {
-    static final bothRunning = new CountDownLatch(2)
-    static final localPrepared = new CountDownLatch(1)
-    static final fastPrepared = new CountDownLatch(1)
-
-    static void await(CountDownLatch signal) {
-        assert signal.await(10, TimeUnit.SECONDS)
-    }
-}
 
 @Task(version = 1)
 class Producer extends AbstractTask {
@@ -23,11 +11,8 @@ class Producer extends AbstractTask {
     @Override boolean isAlwaysRun() { true }
 
     void doBuild() {
-        progress('waiting for peer')
+        progress('producing output')
         log(taskName, ' fragment')
-        Signals.bothRunning.countDown()
-        Signals.await(Signals.bothRunning)
-        Signals.await(taskName == 'fast' ? Signals.localPrepared : Signals.fastPrepared)
         logln(' complete')
         output = taskName
     }
@@ -46,13 +31,7 @@ class ReadyInput extends StringProvider implements TaskInstancesDependency {
 
     void onTaskInitialize() {
         assert ++calls == 1
-        if (producers.empty) {
-            Signals.await(Signals.bothRunning)
-            Signals.localPrepared.countDown()
-        } else {
-            assert producers.first().task.output == 'fast'
-            Signals.fastPrepared.countDown()
-        }
+        if (!producers.empty) assert producers.first().task.output == 'fast'
     }
 }
 

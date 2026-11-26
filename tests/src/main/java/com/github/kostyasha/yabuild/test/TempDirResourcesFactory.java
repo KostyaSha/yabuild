@@ -25,7 +25,8 @@ public class TempDirResourcesFactory implements TempDirFactory {
             if (!srcDir.exists()) {
                 throw new IllegalStateException("TestResources subdir " + srcDir.getName() + " does not exist");
             }
-            FileUtils.copyDirectory(srcDir, tempDir.toFile());
+            // A fixture opened in the IDE may already have local incremental state.
+            FileUtils.copyDirectory(srcDir, tempDir.toFile(), file -> !file.getName().equals(".yabuild"));
         }
 
         return tempDir;

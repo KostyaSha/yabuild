@@ -41,11 +41,14 @@ open class ListTasksCmd : Runnable {
         val project = Project(File(projectPath).absoluteFile, logger)
         try {
             project.loadProject()
-            project.mGraph.graph.vertexSet().map { it.fullPath }.sorted()
-                .associateWith { project.moduleRegistry.getTaskInstance(it).declaration }
+            project.taskDeclarations()
         } finally {
             project.printStream.flush()
             project.close()
         }
     }
 }
+
+internal fun Project.taskDeclarations(): Map<String, TaskDeclaration?> =
+    mGraph.graph.vertexSet().map { it.fullPath }.sorted()
+        .associateWith { moduleRegistry.getTaskInstance(it).declaration }

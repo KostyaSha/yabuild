@@ -71,10 +71,14 @@ open class TasksGraph() {
             return graph
         }
 
-        val graphTaskNodes: MutableSet<GraphTaskNode> = HashSet()
-        graphTaskNodes.add(td)
-        getTargets(td, graphTaskNodes)
+        return getSubGraphForTasks(listOf(td))
+    }
 
+    internal fun getSubGraphForTasks(roots: Collection<GraphTaskNode>): AbstractGraph<GraphTaskNode, GraphTaskEdge> {
+        val graphTaskNodes = HashSet<GraphTaskNode>()
+        for (root in roots) {
+            if (graphTaskNodes.add(root)) getTargets(root, graphTaskNodes)
+        }
         val subgraph = AsSubgraph<GraphTaskNode, GraphTaskEdge>(graph, graphTaskNodes)
         checkCycles(subgraph)
         return subgraph
@@ -86,8 +90,7 @@ open class TasksGraph() {
             // filter only dependent tasks, not dependency
             if (edge.taskDescriptorSource == td) {
                 val target = edge.taskDescriptorTarget
-                set.add(target!!)
-                getTargets(target, set)
+                if (set.add(target!!)) getTargets(target, set)
             }
         }
     }

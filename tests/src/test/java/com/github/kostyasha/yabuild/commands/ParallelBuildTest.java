@@ -6,6 +6,8 @@ import com.github.kostyasha.yabuild.build.ParallelBuildPlanExecutor;
 import com.github.kostyasha.yabuild.test.TempDirResourcesFactory;
 import com.github.kostyasha.yabuild.test.TestResources;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Files;
@@ -15,9 +17,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class ParallelBuildTest {
     @Test
-    void preparesEachInputAsItsProducersFinish(@TestResources(subdir = "projects/parallel")
+    void preparesEachInputAsItsProducersFinish(@TestResources(subdir = "fixtures/parallel_interleaving")
                                                @TempDir(factory = TempDirResourcesFactory.class) Path project) throws Exception {
         assertThat(build(project, "consumer")).isZero();
+        assertThat(Files.readString(project.resolve(".yabuild/consumer/result")))
+                .isEqualTo("local,prepared-fast,slow,opaque");
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1, 2})
+    void buildsTheParallelExampleWithEitherWorkerCount(int jobs, @TestResources(subdir = "projects/parallel")
+            @TempDir(factory = TempDirResourcesFactory.class) Path project) throws Exception {
+        assertThat(CLI.getCommandLine().execute("build", "--jobs", Integer.toString(jobs), "-p", project.toString(), "//:consumer")).isZero();
         assertThat(Files.readString(project.resolve(".yabuild/consumer/result")))
                 .isEqualTo("local,prepared-fast,slow,opaque");
     }

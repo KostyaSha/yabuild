@@ -18,6 +18,19 @@
         </dependency>
     </dependencies>
     <build>
+        <resources>
+            <resource><directory>src/main/resources</directory></resource>
+            <resource>
+                <directory>../extensions/src/main/resources</directory>
+                <targetPath>yabuild-task-sources</targetPath>
+                <includes><include>META-INF/yabuild/com.github.kostyasha.yabuild.api.AbstractTask</include></includes>
+            </resource>
+            <resource>
+                <directory>../extensions/src/main/java</directory>
+                <targetPath>yabuild-task-sources</targetPath>
+                <includes><include>com/github/kostyasha/yabuild/tasks/**/*.java</include></includes>
+            </resource>
+        </resources>
         <plugins>
             <plugin>
                 <artifactId>maven-antrun-plugin</artifactId>
@@ -30,6 +43,7 @@
                             <target>
                                 <pathconvert property="idea.classpath">
                                     <fileset dir="${idea.home}/lib" includes="*.jar"/>
+                                    <fileset dir="${idea.home}/plugins/java/lib" includes="*.jar,modules/*.jar"/>
                                 </pathconvert>
                             </target>
                         </configuration>

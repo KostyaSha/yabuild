@@ -2,11 +2,20 @@
     <id>com.github.kostyasha.yabuild</id>
     <name>YABuild</name>
     <vendor>KostyaSha</vendor>
-    <version>1.0</version>
+    <version>1.0.12</version>
     <idea-version since-build="262" until-build="262.*"/>
     <depends>com.intellij.modules.platform</depends>
+    <depends>com.intellij.java</depends>
     <description>Load YABuild tasks and run them with per-task output in the Build window.</description>
     <extensions defaultExtensionNs="com.intellij">
+        <fileType name="YABuild" language="YABuild" implementationClass="com.github.kostyasha.yabuild.idea.YabuildFileType"
+                  fieldName="INSTANCE" fileNames="yabuild_project.kts;yabuild_module.kts;yabuild_project.groovy;yabuild_module.groovy"/>
+        <lang.parserDefinition language="YABuild" implementationClass="com.github.kostyasha.yabuild.idea.YabuildParserDefinition"/>
+        <lang.syntaxHighlighterFactory language="YABuild" implementationClass="com.github.kostyasha.yabuild.idea.YabuildSyntaxHighlighter"/>
+        <completion.contributor language="YABuild" implementationClass="com.github.kostyasha.yabuild.idea.YabuildCompletionContributor"/>
+        <gotoDeclarationHandler implementation="com.github.kostyasha.yabuild.idea.YabuildTaskNavigation"/>
+        <platform.backend.documentation.targetProvider implementation="com.github.kostyasha.yabuild.idea.YabuildDocumentationProvider"/>
+        <codeInsight.lineMarkerProvider language="YABuild" implementationClass="com.github.kostyasha.yabuild.idea.TaskGutterProvider"/>
         <codeInsight.lineMarkerProvider language="Groovy" implementationClass="com.github.kostyasha.yabuild.idea.TaskGutterProvider"/>
         <codeInsight.lineMarkerProvider language="kotlin" implementationClass="com.github.kostyasha.yabuild.idea.TaskGutterProvider"/>
         <toolWindow id="YABuild" anchor="right" icon="AllIcons.Toolwindows.ToolWindowBuild"

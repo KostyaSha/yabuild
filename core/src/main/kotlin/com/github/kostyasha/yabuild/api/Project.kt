@@ -283,14 +283,14 @@ open class Project @JvmOverloads constructor(
     }
 
     open fun executeTask(taskPath: String?): BuildPlan {
-        val buildPlan = createBuildPlan(taskPath)
-        buildPlanExecutor.execute(buildPlan)
-        logln("Total execution time: ", buildPlan.totalTime.toString(), " ms")
-        return buildPlan
+        return executePlan(createBuildPlan(taskPath))
     }
 
     private fun executeTasksAll(): BuildPlan {
-        val buildPlan = createBuildPlan(null)
+        return executePlan(createBuildPlan(null))
+    }
+
+    internal fun executePlan(buildPlan: BuildPlan): BuildPlan {
         buildPlanExecutor.execute(buildPlan)
         logln("Total execution time: ", buildPlan.totalTime.toString(), " ms")
         return buildPlan

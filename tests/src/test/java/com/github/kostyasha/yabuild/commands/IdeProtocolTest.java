@@ -42,6 +42,18 @@ class IdeProtocolTest {
     }
 
     @Test
+    void listsTasksWithASharedProducerPlugin(@TestResources(subdir = "projects/built_plugin")
+                @TempDir(factory = TempDirResourcesFactory.class) Path root) throws IOException {
+        Path file = root.resolve("events");
+        for (int load = 0; load < 2; load++) {
+            assertThat(CLI.getCommandLine().execute("list", "-p", root.toString(),
+                    "--events-file", file.toString())).isZero();
+            var records = records(file);
+            assertThat(records.get(records.size() - 1).path("paths")).isEqualTo(JSON.readTree("[\"//producer:jar\"]"));
+        }
+    }
+
+    @Test
     void keepsParallelLogsAndResultsWithTheirTasks(@TestResources(subdir = "projects/parallel")
                 @TempDir(factory = TempDirResourcesFactory.class) Path root) throws IOException {
         Path file = root.resolve("events");
@@ -49,7 +61,11 @@ class IdeProtocolTest {
             assertThat(CLI.getCommandLine().execute("build", "-p", root.toString(), "-j", "2",
                     "--events-file", file.toString(), "//:consumer")).isZero();
             var records = records(file);
+            var catalog = records.stream().filter(record -> record.path("type").asText().equals("tasks")).findFirst().orElseThrow();
             for (String worker : List.of("fast", "slow")) {
+                var declaration = catalog.path("declarations").path("//:" + worker);
+                assertThat(declaration.path("file").asText()).isEqualTo("yabuild_module.groovy");
+                assertThat(declaration.path("line").asInt()).isPositive();
                 assertThat(records).contains(JSON.valueToTree(java.util.Map.of(
                         "type", "message", "task", "//:" + worker, "text", worker + " fragment complete")));
             }

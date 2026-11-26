@@ -2,13 +2,17 @@
 
 Install the plugin ZIP via **Settings → Plugins → ⚙ → Install Plugin from Disk**. The ZIP includes the YABuild CLI, which runs in a separate JVM. The plugin targets IntelliJ IDEA 2026.2 (build 262). It runs the CLI with `JAVA_HOME/bin/java` when set, or `java` on the IDE’s shell path. Use JDK 17 or 21 for Kotlin configuration scripts.
 
-Open **View → Tool Windows → YABuild**. Click **Load tasks** to evaluate the open project's configuration and list its tasks by full path. **Choose folder…** loads a different YABuild root, including an example project inside a larger repository. IDEA remembers that directory for the project. Both actions evaluate the configuration scripts of the selected project.
+Open **View → Tool Windows → YABuild**. Click the **Sync** icon on the top toolbar to evaluate the open project's configuration and show its task tree. The selected project folder is the root. Root-module tasks appear directly below it, and submodule tasks are grouped by module path. **Choose folder…** loads a different YABuild root, including an example project inside a larger repository. IDEA remembers that directory for the project. Both actions evaluate the configuration scripts of the selected project.
 
-Select a task and click **Run**, or double-click it. **Jobs** controls the maximum number of parallel tasks and defaults to one. In the **Build** window, select a task row to read its output. The build root contains project diagnostics and direct process output. Use the IDE's background task indicator to cancel a running command.
+Toggle **Auto Sync** next to **Sync** to load tasks immediately and refresh the task tree and editor gutter when Groovy or Kotlin scripts (`*.groovy`, `*.kts`) change under the selected root. IDEA remembers the toggle for each project. It defaults to off. Edits made during a run or debug session are grouped into a refresh after the session finishes.
+
+In the task tree or the **Build** window, right-click a task row and choose **Go to Declaration** to open its registration line, including in scripts loaded with `include`. This action appears for tasks with a known source location. In **Build**, choose **Run** or **Debug** on any task row to start a new build from the same project folder. Select task rows with **Ctrl-click** (**Cmd-click** on macOS) or **Shift-click** for a range, then right-click a selected row and choose **Force Rerun**. This starts one build and resets the saved state of all selected tasks. Up-to-date dependencies reuse their cached results.
+
+Right-click a task and choose **Run** or **Debug**. The same actions are available in the toolbar. Double-click runs the task. **Debug** starts the CLI under the IDEA Java debugger, so breakpoints can stop the build JVM during configuration and task execution. Tasks that fork a separate process run outside that debug session. **Jobs** controls the maximum number of parallel tasks and defaults to one. In the **Build** window, select a task row to read its output. The build root contains project diagnostics and direct process output. Use the IDE's background task indicator to cancel a running command.
 
 When a task fails, double-click its error in the **Build** tree to open the DSL file at the registration line. For a task registered through `include`, this opens the included script.
 
-After loading the task list, click ▶ in the editor gutter next to a Groovy or Kotlin task declaration to run it with the current **Jobs** setting. Included scripts also show these buttons. If one line registers several tasks, choose a task by its full path. Reload the task list after editing a script to refresh its buttons.
+After loading the task list, click ▶ in the editor gutter next to a Groovy or Kotlin task declaration to choose **Run** or **Debug** with the current **Jobs** setting. The menu also works in included scripts. If one line registers several tasks, each task has its own pair of actions labeled with its full path. With **Auto Sync** off, click **Sync** after editing a script to refresh its buttons.
 
 ## Build the ZIP
 
@@ -28,7 +32,7 @@ Both `list -p ROOT` and `build -p ROOT [-j N] //module:task` accept `--events-fi
 | Record type | Fields | Meaning |
 | --- | --- | --- |
 | `protocol` | `version` | First record, currently `1` |
-| `tasks` | `paths`, `declarations` | Sorted runnable task paths and a map from task path to known declaration (`file`, one-based `line`), emitted after successful project loading |
+| `tasks` | `paths`, `declarations` | Sorted runnable task paths and a map from task path to known declaration (`file`, one-based `line`), emitted by both list and build after project loading |
 | `progress` | `task`, `detail` | Create or update a task row, including during early input preparation |
 | `inputPrepared` | `task`, `field` | An input is ready |
 | `message` | `task`, `text`, optional `declaration` | Append output to the task, or to the build root when `task` is null. A task failure with a known declaration includes its DSL `file` (relative to the selected build root where possible) and one-based `line` inside `declaration`. |

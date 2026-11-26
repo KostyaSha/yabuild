@@ -1,6 +1,19 @@
 package com.github.kostyasha.yabuild.idea;
 
+import com.intellij.execution.ExecutionException;
+import com.intellij.execution.executors.DefaultDebugExecutor;
+import com.intellij.execution.process.ProcessEvent;
+import com.intellij.execution.process.ProcessListener;
+import com.intellij.execution.runners.ExecutionEnvironmentBuilder;
+import com.intellij.execution.runners.ProgramRunner;
+import com.intellij.execution.ui.RunContentDescriptor;
+import com.intellij.icons.AllIcons;
 import com.intellij.ide.impl.TrustedProjects;
+import com.intellij.openapi.actionSystem.*;
+import com.intellij.openapi.application.ApplicationManager;
+import com.intellij.openapi.project.DumbAwareAction;
+import com.intellij.openapi.project.DumbAwareToggleAction;
+import com.intellij.ui.PopupHandler;
 import com.intellij.ide.util.PropertiesComponent;
 import com.intellij.openapi.Disposable;
 import com.intellij.openapi.application.WriteIntentReadAction;
@@ -16,7 +29,6 @@ import com.intellij.openapi.vfs.LocalFileSystem;
 import com.intellij.openapi.wm.ToolWindow;
 import com.intellij.openapi.wm.ToolWindowFactory;
 import com.intellij.ui.components.JBLabel;
-import com.intellij.ui.components.JBList;
 import com.intellij.ui.components.JBScrollPane;
 import org.jetbrains.annotations.NotNull;
 
@@ -26,6 +38,9 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.BooleanSupplier;
 
 public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
     @Override
@@ -38,13 +53,15 @@ public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
         manager.addContent(content);
     }
 
-    private static final class TaskPanel extends JPanel implements Disposable {
+    private static final class TaskPanel extends JPanel implements Disposable, BuildSession.TaskActions {
+        private enum Mode { RUN, DEBUG, AUTO_SYNC }
+
+        private static final String AUTO_SYNC = "yabuild.autoSync";
         private final Project project;
+        private AutoSync autoSync;
         private Path directory;
-        private final JBList<String> tasks = new JBList<>();
-        private final JButton load = new JButton("Load tasks");
-        private final JButton run = new JButton("Run");
-        private final JButton folder = new JButton("Choose folder…");
+        private final TaskTree tasks = new TaskTree();
+        private final ActionToolbar toolbar;
         private final JSpinner jobs = new JSpinner(new SpinnerNumberModel(1, 1, Integer.MAX_VALUE, 1));
         private final JBLabel status = new JBLabel();
         private boolean busy;
@@ -55,48 +72,147 @@ public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
             this.project = project;
             String saved = PropertiesComponent.getInstance(project).getValue("yabuild.root", project.getBasePath());
             if (saved != null) directory = Path.of(saved);
-            var header = new JPanel(new GridLayout(0, 1));
-            var location = new JPanel(new BorderLayout());
-            location.add(folder, BorderLayout.WEST);
-            location.add(status, BorderLayout.CENTER);
-            header.add(location);
-            var actions = new JPanel(new FlowLayout(FlowLayout.LEADING));
-            actions.add(load);
-            actions.add(run);
-            actions.add(new JBLabel("Jobs"));
-            actions.add(jobs);
-            header.add(actions);
+            AnAction sync = action("Sync", "Reload YABuild tasks", AllIcons.Actions.Refresh,
+                    () -> directory != null, () -> execute(null, false));
+            AnAction folder = action("Choose Folder…", "Choose a YABuild project folder", AllIcons.Actions.MenuOpen,
+                    () -> true, this::chooseFolder);
+            AnAction run = taskAction("Run", AllIcons.Actions.Execute, false);
+            AnAction debug = taskAction("Debug", AllIcons.Actions.StartDebugger, true);
+            var group = new DefaultActionGroup(sync, autoSyncAction(), folder);
+            group.addSeparator();
+            group.add(run);
+            group.add(debug);
+            toolbar = ActionManager.getInstance().createActionToolbar("YABuild.TasksToolbar", group, true);
+            toolbar.setTargetComponent(tasks);
+            var header = new JPanel(new BorderLayout());
+            header.add(toolbar.getComponent(), BorderLayout.CENTER);
+            var workers = new JPanel(new FlowLayout(FlowLayout.TRAILING, 4, 0));
+            var jobsLabel = new JBLabel("Jobs");
+            var jobsField = ((JSpinner.NumberEditor) jobs.getEditor()).getTextField();
+            jobsField.setColumns(3);
+            jobsLabel.setLabelFor(jobsField);
+            workers.add(jobsLabel);
+            workers.add(jobs);
+            header.add(workers, BorderLayout.EAST);
             add(header, BorderLayout.NORTH);
             add(new JBScrollPane(tasks), BorderLayout.CENTER);
-            tasks.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-            tasks.getEmptyText().setText("Load tasks from a YABuild project");
-            tasks.addListSelectionListener(e -> updateButtons());
-            load.addActionListener(e -> execute(null));
-            run.addActionListener(e -> runSelected());
+            add(status, BorderLayout.SOUTH);
+            tasks.getEmptyText().setText("Sync to load tasks from a YABuild project");
+            tasks.addTreeSelectionListener(e -> toolbar.updateActionsAsync());
             tasks.addMouseListener(new MouseAdapter() {
                 @Override
+                public void mousePressed(MouseEvent event) {
+                    if (event.isPopupTrigger() || SwingUtilities.isRightMouseButton(event)) {
+                        tasks.setSelectionPath(tasks.getPathForLocation(event.getX(), event.getY()));
+                    }
+                }
+
+                @Override
                 public void mouseClicked(MouseEvent event) {
+                    var clicked = tasks.getPathForLocation(event.getX(), event.getY());
                     if (event.getClickCount() == 2 && SwingUtilities.isLeftMouseButton(event)
-                            && tasks.getSelectedIndex() >= 0
-                            && tasks.getCellBounds(tasks.getSelectedIndex(), tasks.getSelectedIndex()).contains(event.getPoint())) {
-                        runSelected();
+                            && clicked != null && clicked.equals(tasks.getSelectionPath())) {
+                        executeSelected(false);
                     }
                 }
             });
-            folder.addActionListener(e -> {
-                var initial = directory == null ? null : LocalFileSystem.getInstance().findFileByNioFile(directory);
-                FileChooser.chooseFile(FileChooserDescriptorFactory.createSingleFolderDescriptor(),
-                        project, this, initial, selected -> {
-                            directory = selected.toNioPath();
-                            TaskGutterProvider.clear(project);
-                            PropertiesComponent.getInstance(project).setValue("yabuild.root", directory.toString());
-                            tasks.setListData(new String[0]);
-                            showDirectory();
-                            execute(null);
-                        });
-            });
+            PopupHandler.installPopupMenu(tasks, new DefaultActionGroup(run, debug, declarationAction()), "YABuild.TaskPopup");
             showDirectory();
-            updateButtons();
+            watchDirectory();
+            if (autoSync != null) autoSync.request();
+        }
+
+        private AnAction declarationAction() {
+            return new DumbAwareAction("Go to Declaration", "Open the selected task declaration", AllIcons.Actions.EditSource) {
+                @Override
+                public @NotNull ActionUpdateThread getActionUpdateThread() {
+                    return ActionUpdateThread.EDT;
+                }
+
+                @Override
+                public void update(@NotNull AnActionEvent event) {
+                    event.getPresentation().setEnabledAndVisible(!disposed
+                            && TaskGutterProvider.declaration(project, tasks.selectedTask()) != null);
+                }
+
+                @Override
+                public void actionPerformed(@NotNull AnActionEvent event) {
+                    var source = TaskGutterProvider.declaration(project, tasks.selectedTask());
+                    if (source == null || disposed) return;
+                    if (!source.open(project)) status.setText("Sync tasks to update the declaration location");
+                }
+            };
+        }
+
+        private AnAction autoSyncAction() {
+            return new DumbAwareToggleAction("Auto Sync", "Reload tasks when YABuild scripts change",
+                    AllIcons.Actions.BuildAutoReloadChanges) {
+                @Override
+                public @NotNull ActionUpdateThread getActionUpdateThread() {
+                    return ActionUpdateThread.EDT;
+                }
+
+                @Override
+                public boolean isSelected(@NotNull AnActionEvent event) {
+                    return PropertiesComponent.getInstance(project).getBoolean(AUTO_SYNC);
+                }
+
+                @Override
+                public void setSelected(@NotNull AnActionEvent event, boolean selected) {
+                    PropertiesComponent.getInstance(project).setValue(AUTO_SYNC, selected, false);
+                    watchDirectory();
+                    if (autoSync != null) autoSync.request();
+                }
+            };
+        }
+
+        private void watchDirectory() {
+            if (autoSync != null) autoSync.close();
+            autoSync = directory != null && PropertiesComponent.getInstance(project).getBoolean(AUTO_SYNC)
+                    ? new AutoSync(directory, () -> busy, () -> execute(directory, null, Mode.AUTO_SYNC)) : null;
+        }
+
+        private AnAction taskAction(String name, Icon icon, boolean debug) {
+            return action(name, name + " selected task", icon,
+                    () -> tasks.selectedTask() != null, () -> executeSelected(debug));
+        }
+
+        private AnAction action(String name, String description, Icon icon, BooleanSupplier available, Runnable perform) {
+            return new DumbAwareAction(name, description, icon) {
+                @Override
+                public @NotNull ActionUpdateThread getActionUpdateThread() {
+                    return ActionUpdateThread.EDT;
+                }
+
+                @Override
+                public void update(@NotNull AnActionEvent event) {
+                    event.getPresentation().setEnabled(!busy && !disposed && available.getAsBoolean());
+                    if ("YABuild.TaskPopup".equals(event.getPlace())) {
+                        String task = tasks.selectedTask();
+                        event.getPresentation().setVisible(task != null);
+                        if (task != null) event.getPresentation().setText(name + " '" + task + "'");
+                    }
+                }
+
+                @Override
+                public void actionPerformed(@NotNull AnActionEvent event) {
+                    if (!busy && !disposed && available.getAsBoolean()) perform.run();
+                }
+            };
+        }
+
+        private void chooseFolder() {
+            var initial = directory == null ? null : LocalFileSystem.getInstance().findFileByNioFile(directory);
+            FileChooser.chooseFile(FileChooserDescriptorFactory.createSingleFolderDescriptor(),
+                    project, this, initial, selected -> {
+                        directory = selected.toNioPath();
+                        watchDirectory();
+                        TaskGutterProvider.clear(project);
+                        PropertiesComponent.getInstance(project).setValue("yabuild.root", directory.toString());
+                        tasks.clearTasks();
+                        showDirectory();
+                        execute(null, false);
+                    });
         }
 
         private void showDirectory() {
@@ -104,41 +220,77 @@ public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
             status.setToolTipText(status.getText());
         }
 
-        private void updateButtons() {
-            load.setEnabled(!busy && directory != null);
-            run.setEnabled(!busy && tasks.getSelectedValue() != null);
-            jobs.setEnabled(!busy);
-            folder.setEnabled(!busy);
+        private void setBusy(boolean value) {
+            busy = value;
+            jobs.setEnabled(!value);
+            if (!busy && autoSync != null) autoSync.onIdle();
+            toolbar.updateActionsAsync();
         }
 
-        private void runSelected() {
-            if (run.isEnabled()) execute(tasks.getSelectedValue());
+        private void executeSelected(boolean debug) {
+            String task = tasks.selectedTask();
+            if (task != null) execute(task, debug);
         }
 
-        private void execute(String task) {
-            if (busy || directory == null) return;
+        private void execute(String task, boolean debug) {
+            execute(directory, task, debug ? Mode.DEBUG : Mode.RUN);
+        }
+
+        @Override
+        public DefaultActionGroup forTask(Path root, String task) {
+            return new DefaultActionGroup(
+                    action("Run '" + task + "'", "Run this task", AllIcons.Actions.Execute,
+                            () -> true, () -> execute(root, task, Mode.RUN)),
+                    action("Debug '" + task + "'", "Debug this task", AllIcons.Actions.StartDebugger,
+                            () -> true, () -> execute(root, task, Mode.DEBUG)));
+        }
+
+        @Override
+        public boolean canRerun() {
+            return !busy && !disposed;
+        }
+
+        @Override
+        public void rerun(Path root, List<String> paths) {
+            execute(root, null, Mode.RUN, paths);
+        }
+
+        private void execute(Path root, String task, Mode mode) {
+            execute(root, task, mode, List.of());
+        }
+
+        private void execute(Path root, String task, Mode mode, List<String> rerun) {
+            if (busy || disposed || root == null) return;
             if (!TrustedProjects.isTrusted(project)) {
                 status.setText("Trust this project in IDEA to load or run tasks");
                 return;
             }
-            WriteIntentReadAction.run(() -> FileDocumentManager.getInstance().saveAllDocuments());
-            Path root = directory;
+            if (mode != Mode.AUTO_SYNC) {
+                WriteIntentReadAction.run(() -> FileDocumentManager.getInstance().saveAllDocuments());
+                if (task == null && rerun.isEmpty() && autoSync != null) autoSync.clearPending();
+            }
             int workers = (Integer) jobs.getValue();
-            boolean loading = task == null;
-            String title = loading ? "YABuild · Load tasks" : "YABuild " + task;
-            busy = true;
-            updateButtons();
-            status.setText(loading ? "Loading tasks…" : "Running " + task);
+            boolean loading = task == null && rerun.isEmpty();
+            String target = rerun.isEmpty() ? task : String.join(", ", rerun);
+            String title = loading ? "YABuild · Load tasks" : "YABuild " + target;
+            setBusy(true);
+            if (mode == Mode.DEBUG) {
+                status.setText("Debugging " + task);
+                debugTask(root, task, workers);
+                return;
+            }
+            status.setText(loading ? "Loading tasks…" : "Running " + target);
             new Task.Backgroundable(project, title, true) {
                 private List<String> paths;
-                private List<BuildSession.Declaration> declarations;
+                private Map<String, TaskSource> declarations;
                 private String failure;
 
                 @Override
                 public void run(@NotNull ProgressIndicator indicator) {
-                    var session = new BuildSession(project, root, title, loading);
-                    try {
-                        paths = BuildProcess.run(root, task, workers, session, indicator, () -> disposed || project.isDisposed());
+                    var session = new BuildSession(project, root, title, loading, TaskPanel.this);
+                    try (var build = BuildProcess.create(root, task, workers, session, null, rerun)) {
+                        build.process.startNotify();
+                        paths = build.await(() -> disposed || project.isDisposed());
                         if (loading) declarations = session.declarations;
                     } catch (ProcessCanceledException e) {
                         session.abort(null);
@@ -155,14 +307,11 @@ public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
                     if (failure != null) {
                         status.setText("Failed · see Build output");
                     } else if (loading) {
-                        String previous = tasks.getSelectedValue();
-                        tasks.setListData(paths.toArray(String[]::new));
-                        TaskGutterProvider.publish(project, declarations, TaskPanel.this::execute);
-                        if (previous != null) tasks.setSelectedValue(previous, true);
-                        tasks.getEmptyText().setText("No tasks in this project");
-                        status.setText(paths.size() + " tasks");
+                        tasks.showTasks(root, paths);
+                        TaskGutterProvider.publish(project, root, paths, declarations, TaskPanel.this::execute);
+                        status.setText(paths.size() + (paths.size() == 1 ? " task" : " tasks"));
                     } else {
-                        status.setText("Finished " + task);
+                        status.setText("Finished " + target);
                     }
                 }
 
@@ -173,15 +322,64 @@ public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
 
                 @Override
                 public void onFinished() {
-                    busy = false;
-                    if (!disposed) updateButtons();
+                    if (!disposed) setBusy(false);
                 }
             }.queue();
+        }
+
+        private void debugTask(Path root, String task, int workers) {
+            var done = new CompletableFuture<String>();
+            done.thenAccept(message -> ApplicationManager.getApplication().invokeLater(() -> {
+                if (!disposed) {
+                    status.setText(message);
+                    setBusy(false);
+                }
+            }, project.getDisposed()));
+            try {
+                var profile = new TaskDebugProfile(root, task, workers, project, this);
+                var environment = ExecutionEnvironmentBuilder.create(project, DefaultDebugExecutor.getDebugExecutorInstance(), profile)
+                        .build(new ProgramRunner.Callback() {
+                            @Override
+                            public void processStarted(RunContentDescriptor descriptor) {
+                                var process = descriptor.getProcessHandler();
+                                if (process == null) {
+                                    processNotStarted();
+                                    return;
+                                }
+                                process.addProcessListener(new ProcessListener() {
+                                    @Override
+                                    public void processTerminated(@NotNull ProcessEvent event) {
+                                        done.complete(resultText(event.getExitCode()));
+                                    }
+                                });
+                                Integer exit = process.getExitCode();
+                                if (exit != null) done.complete(resultText(exit));
+                            }
+
+                            private String resultText(int code) {
+                                return code == 0 ? "Finished " + task : "Debug process exited with code " + code;
+                            }
+
+                            @Override
+                            public void processNotStarted() {
+                                done.complete("Debugger did not start");
+                            }
+
+                            @Override
+                            public void processNotStarted(Throwable error) {
+                                done.complete("Debugger did not start: " + error.getMessage());
+                            }
+                        });
+                environment.getRunner().execute(environment);
+            } catch (ExecutionException e) {
+                done.complete("Debugger did not start: " + e.getMessage());
+            }
         }
 
         @Override
         public void dispose() {
             disposed = true;
+            if (autoSync != null) autoSync.close();
             TaskGutterProvider.clear(project);
         }
     }

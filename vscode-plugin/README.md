@@ -1,0 +1,26 @@
+# YABuild for Visual Studio Code
+
+Open a trusted workspace folder and select **YABuild** in the secondary side bar. Click **Sync Tasks** to load the workspace's first folder, or **Choose Project Folder** to load another build within the workspace. The project is the root of the task tree and each module has its own branch.
+
+Use **Enable Auto Sync** next to **Sync Tasks** to refresh the task tree and editor links whenever a `*.groovy` or `*.kts` file in the selected project is saved, created, renamed or deleted. The check mark indicates that auto-sync is on. Changes made during a build or debug session are refreshed when it finishes. VS Code remembers this choice for the workspace. Auto-sync starts off and can be toggled again from the same button.
+
+In the task tree or the **Build** window, right-click a task row and choose **Go to Declaration** to open its registration line, including in scripts loaded with `include`. This action appears for tasks with a known source location. In **Build**, choose **Run Task** or **Debug Task** on any task row to start a new build from the same project folder. Select task rows with **Ctrl-click** (**Cmd-click** on macOS) or **Shift-click** for a range, then right-click a selected row and choose **Force Rerun Task**. This starts one build and resets the saved state of all selected tasks. Up-to-date dependencies reuse their cached results.
+
+Hover over a task or right-click it to **Run Task** or **Debug Task**. The **Build** view shows one row per executing task, including dependencies. Click a row to follow that task's output, or click the build root for combined output. **Stop** cancels the current operation. The workspace setting `yabuild.jobs` sets the number of parallel workers and defaults to one.
+
+After **Sync Tasks**, the editor shows **Run** and **Debug** above each known task declaration in Groovy and Kotlin scripts, including scripts loaded with `include`. When several tasks share a line, each action includes the full task path. With auto-sync off, click **Sync Tasks** after editing a script to refresh its CodeLens links.
+
+The extension bundles the CLI. It uses Java from `JAVA_HOME` or the extension host's PATH. Use JDK 17 or 21. Debugging requires **Debugger for Java** (`vscjava.vscode-java-debug`). It attaches to the build JVM before project scripts execute. Processes launched by individual tasks have their own JVM or runtime.
+
+## Build and install
+
+From the repository root, run:
+
+```sh
+./mvnw package
+cd vscode-plugin
+npm test
+npm run package
+```
+
+Select **Extensions: Install from VSIX…** and choose `vscode-plugin/target/yabuild-0.1.7.vsix`. Packaging uses Node.js 22.12 or newer and npm.

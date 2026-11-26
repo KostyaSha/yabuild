@@ -31,10 +31,11 @@ There are a few fundamental things:
 - Independent tasks can run in parallel.
 - Tasks and plugins support configurable [class loader isolation](docs/classloading.md) in both DSLs.
 - Both DSLs can [register a task from a JAR built by another task](docs/classloading.md#registering-a-task-from-a-project-built-jar).
+- The [IntelliJ IDEA plugin](docs/intellij.md) loads project tasks and shows per-task build output.
+- The [VS Code extension](vscode-plugin/README.md) browses, runs and debugs tasks and streams per-task output.
 
 ## Known limitations
 - code completion with `.gdsl`, but it has limitations.
-- no IDE support atm
 
 ## Partially implemented:
 - Ability extend DSL space with custom plugins i.e. `Configuration` access to yaml files (like `ext` in gradle). Right now `tasks` is an object in a module.
@@ -50,7 +51,6 @@ There are a few fundamental things:
 - Plugins with hooks into lifecycle: i.e. build failure notifications
 - Lazy loading/unloading fields data for executed tasks (measure/profile RAM on a big project first)
 - Find better project name for files and packages.
-- IDE build protocol
 
 ## If you still want to try
 

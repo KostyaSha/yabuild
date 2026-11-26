@@ -22,8 +22,12 @@ import picocli.CommandLine
 
 @CommandLine.Command(name = "build", mixinStandardHelpOptions = true, description = ["Starts build of selected task"])
 open class BuildCmd : Callable<Int> {
-    @CommandLine.Parameters(description = ["Full path of a task."])
+    @CommandLine.Parameters(arity = "0..1", description = ["Full path of a task (optional with --rerun)."])
     private var taskPath: String? = null
+
+    @CommandLine.Option(names = ["--rerun"], split = ",(?=//)", paramLabel = "TASK[,TASK...]",
+        description = ["Reset the saved state of these tasks and run them. Repeatable. Dependencies use normal cache checks."])
+    private var rerunPaths = linkedSetOf<String>()
 
     @CommandLine.Option(names = ["-p", "--projectPath"], description = ["Project root"])
     private var projectPath = ""
@@ -57,6 +61,9 @@ open class BuildCmd : Callable<Int> {
     @Throws(java.lang.Exception::class)
     override fun call(): Int {
         if (jobs < 1) throw CommandLine.ParameterException(spec.commandLine(), "--jobs must be positive")
+        if (taskPath == null && rerunPaths.isEmpty()) {
+            throw CommandLine.ParameterException(spec.commandLine(), "Specify a task path or --rerun TASK")
+        }
         val interactive = console.interactive(
             System.console() != null,
             System.getenv("CI"),
@@ -78,22 +85,22 @@ open class BuildCmd : Callable<Int> {
             }
             Files.newBufferedWriter(eventsPath).use { stream ->
                 val events = BuildEventWriter(stream)
-                if (file == null) return build(events)
+                if (file == null) return build(events, events)
                 ConsoleBuildLogger(Writer.nullWriter(), false, file).use { plain ->
-                    return build { event ->
+                    return build(BuildLogger { event ->
                         events.emit(event)
                         plain.emit(event)
-                    }
+                    }, events)
                 }
             }
         }
     }
 
-    private fun build(logger: BuildLogger): Int {
+    private fun build(logger: BuildLogger, events: BuildEventWriter? = null): Int {
         BuildConsoleAppender.bind(logger).use {
             val project =
                 Project(File(projectPath).absoluteFile, logger)
-            project.logln("Running task: ", taskPath)
+            project.logln("Running task: ", (listOfNotNull(taskPath) + rerunPaths).distinct().joinToString())
             if (jobs > 1) project.setBuildPlanExecutor(
                 ParallelBuildPlanExecutor(
                     project.taskExecutor,
@@ -103,7 +110,8 @@ open class BuildCmd : Callable<Int> {
             project.taskExecutor.setExplain(explain)
             try {
                 project.loadProject()
-                val plan: BuildPlan = project.startTask(taskPath)
+                events?.tasks(project.taskDeclarations())
+                val plan = runTasks(project)
                 if (plan.result != TaskResult.FAIL) return CommandLine.ExitCode.OK
                 logger.emit(BuildEvent.Message(null, "Build failed!", isError = true))
             } catch (e: java.lang.RuntimeException) {
@@ -115,5 +123,17 @@ open class BuildCmd : Callable<Int> {
             }
             return CommandLine.ExitCode.SOFTWARE
         }
+    }
+
+    private fun runTasks(project: Project): BuildPlan {
+        if (rerunPaths.isEmpty()) return project.startTask(taskPath)
+
+        val registered = project.mGraph.graph.vertexSet().associateBy { it.fullPath }
+        val roots = (rerunPaths + listOfNotNull(taskPath)).map { path ->
+            registered[path] ?: throw CommandLine.ParameterException(spec.commandLine(), "Unknown task: $path")
+        }
+        val plan = project.planForGraph(project.mGraph.getSubGraphForTasks(roots))
+        project.taskExecutor.rerunTaskPaths = rerunPaths.toSet()
+        return project.executePlan(plan)
     }
 }
