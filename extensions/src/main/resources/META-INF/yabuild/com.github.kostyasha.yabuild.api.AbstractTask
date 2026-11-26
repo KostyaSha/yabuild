@@ -15,3 +15,4 @@ com.github.kostyasha.yabuild.tasks.java.JavacTask
 com.github.kostyasha.yabuild.tasks.java.SyncTask
 com.github.kostyasha.yabuild.tasks.jvm.FatJarTask
 com.github.kostyasha.yabuild.tasks.jvm.JvmJarTask
+com.github.kostyasha.yabuild.tasks.jvm.JUnitTask

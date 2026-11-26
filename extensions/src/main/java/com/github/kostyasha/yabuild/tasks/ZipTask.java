@@ -25,6 +25,13 @@ public class ZipTask extends AbstractTask {
     Product out;
 
     @Override
+    public boolean isAlwaysRun() {
+        var previous = getPreviousState();
+        return previous != null && previous.getOutput() instanceof Product zip
+                && (!zip.getSrcFile().isFile() || zip.isChanged());
+    }
+
+    @Override
     public void doBuild() throws YABuildException, InterruptedException {
         logln("Creating " + name + " zip archive...");
 

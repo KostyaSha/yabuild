@@ -1,3 +1,4 @@
+import com.github.kostyasha.yabuild.tasks.jvm.junit
 import com.github.kostyasha.yabuild.tasks.jvm.jvmJar
 
 sourceScopes {
@@ -23,7 +24,11 @@ tasks {
         moduleJars = jars
     }
     val testJars = listOf("//groovy-dsl:jar", "//kotlin-dsl:jar", "//core:jar", "//tests:jar")
-    registerFromJar("test", "//:buildTools", "selfbuild.BuildTasks\$ModuleTest", inputs = mapOf("moduleJars" to testJars)) {
-        depends("jar", testJars)
+    junit("test") {
+        fromScope("test")
+        classpathFile = "target/yabuild/test.classpath"
+        moduleJars = listOf("jar") + testJars
+        depends(moduleJars)
+        javaOptions = listOf("-proc:none")
     }
 }

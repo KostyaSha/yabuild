@@ -200,6 +200,10 @@ open class TaskDsl internal constructor(
     private val module: Module,
     private val taskSpec: TaskSpec
 ) {
+    fun file(path: String): File = module.file(path)
+
+    fun dir(path: String) = taskSpec.dir(path)
+
     var isolation: ClassLoadingPolicy?
         get() = taskSpec.isolation
         set(value) { taskSpec.isolation = value }

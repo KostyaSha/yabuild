@@ -1,18 +1,19 @@
-import com.github.kostyasha.yabuild.api.AbstractTask
+import com.github.kostyasha.yabuild.api.io.Product
 import com.github.kostyasha.yabuild.tasks.EmptyTask
 import com.github.kostyasha.yabuild.tasks.jvm.fatJar
-import com.github.kostyasha.yabuild.tasks.jvm.jvmJar
-import java.io.File
+import com.github.kostyasha.yabuild.tasks.ZipTask
+import com.github.kostyasha.yabuild.tasks.java.SyncTask
 
 tasks {
-    jvmJar("buildTools") {
-        val bootstrap = File(AbstractTask::class.java.protectionDomain.codeSource.location.toURI())
-        source = "build-support/BuildTasks.java"
-        classpath = listOf(bootstrap.path)
-        javaOptions = listOf("-proc:none")
-        jarName = "build-tools.jar"
+    register("docs", ZipTask::class) {
+        val docs = file("docs")
+        val files = docs.walkTopDown().filter { it.isFile }.sortedBy { it.path }.map {
+            Product.newProduct(it, "docs/" + it.relativeTo(docs).invariantSeparatorsPath).fingerprint()
+        }.toList()
+        val rootFiles = listOf("README.md", "LICENSE").map { Product.newProduct(file(it)).fingerprint() }
+        "from" setTo (files + rootFiles)
+        "name" setTo "yabuild-docs"
     }
-    registerFromJar("docs", "//:buildTools", "selfbuild.BuildTasks\$Docs")
     register("test", EmptyTask::class) {
         depends("//extensions:test", "//tests:test")
     }
@@ -24,7 +25,9 @@ tasks {
         jarName = "yabuild.jar"
         mainClass = "com.github.kostyasha.yabuild.commands.CLI"
     }
-    registerFromJar("dist", "//:buildTools", "selfbuild.BuildTasks\$Distribution", inputs = mapOf("moduleJars" to jars)) {
-        depends("test", "docs", "fatJar")
+    register("dist", SyncTask::class) {
+        depends("test")
+        "from" setTo (jars + listOf("docs", "fatJar")).map { task(it) }
+        "to" setTo dir("target/yabuild/dist")
     }
 }

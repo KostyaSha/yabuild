@@ -193,3 +193,28 @@ as a string. It defaults to `"17"`. Use `javaHome`, `javaOptions`, and
 Set `jarName` for the output filename, `mainClass` for a runnable JAR, and
 `manifestAttributes` for additional manifest entries. Both tasks resolve
 relative input paths from the module directory.
+
+## JUnit tests
+
+`JUnitTask` compiles Java and Kotlin test sources and runs the tests in a
+separate JVM. It uses the module's `test` source scope by default and makes
+that scope's resources available on the test classpath. If the scope is
+absent, it uses `src/test/java`, `src/test/kotlin`, and `src/test/resources`.
+
+Include JUnit Platform Console and the test engine in the task's classpath.
+For example, `//:test-deps` can be a Maven download task that supplies those
+artifacts.
+
+```kotlin
+import com.github.kostyasha.yabuild.tasks.jvm.junit
+
+tasks {
+    junit("test") {
+        moduleJars = listOf("jar", "//:test-deps")
+        depends(moduleJars)
+    }
+}
+```
+
+The task fails the build if a test fails or no tests are discovered.
+[JUnit Platform Console](https://docs.junit.org/5.10.3/user-guide/index.html#running-tests-console-launcher)
