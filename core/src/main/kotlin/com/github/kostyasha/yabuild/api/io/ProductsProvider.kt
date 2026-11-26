@@ -1,0 +1,140 @@
+package com.github.kostyasha.yabuild.api.io
+
+import com.github.kostyasha.yabuild.api.TaskInstance
+import com.github.kostyasha.yabuild.api.TaskInstancesDependency
+import com.github.kostyasha.yabuild.api.TaskParent
+import com.github.kostyasha.yabuild.api.io.filter.Filter
+import com.github.kostyasha.yabuild.api.io.filter.IncludeFilter
+import com.github.kostyasha.yabuild.api.module.Module
+import com.github.kostyasha.yabuild.exceptions.ProductException
+import com.github.kostyasha.yabuild.exceptions.ProductsProviderException
+import com.github.kostyasha.yabuild.exceptions.YABuildException
+import com.github.kostyasha.yabuild.utils.ProductUtils
+import java.io.IOException
+import java.io.Serial
+import java.io.Serializable
+import java.util.ArrayList
+import java.util.LinkedList
+
+/**
+ * Holds List of products as a result for Task @Input or @Output.
+ * Before fields initialization contains definitions for future materialized products.
+ * I.e.:
+ * -
+ */
+open class ProductsProvider private constructor(@Transient open val taskParent: TaskParent) : InputProvider<MutableList<Product>>, TaskInstancesDependency, Serializable {
+    @Transient
+    var actions: MutableList<Filter> = LinkedList()
+
+    //    transient private String baseDir = "";
+    @Transient
+    var futureProducts: MutableList<Any?> = ArrayList()
+
+    @JvmField
+    protected var products: MutableList<Product>? = ArrayList()
+
+    constructor(taskParent: TaskParent, products: MutableList<Product>, actions: MutableList<Filter>) : this(taskParent) {
+        ProductUtils.verifyListContainsProducts(products)
+        this.products!!.addAll(products)
+        this.actions = actions
+    }
+
+    constructor(taskParent: TaskParent, products: MutableList<Product>?) : this(taskParent) {
+        this.products = products
+    }
+
+    constructor(module: Module) : this(module as TaskParent)
+
+    //    public ProductsProvider(TaskParent module,List<Filter> actions) {
+    //        this.module = module;
+    //        this.baseDir = baseDir;
+    //        this.actions = actions;
+    //    }
+    /**
+     * Must be called only when all dependencies are built.
+     * @return
+     * @throws YABuildException
+     */
+    @Synchronized
+    @Throws(YABuildException::class)
+    open fun build(): ProductsProvider {
+        if (products != null && !products!!.isEmpty()) {
+            return this
+        }
+
+        // start with empty array for reruns
+        this.products = ArrayList<Product>()
+
+        // fill products from the file definitions
+        val baseDir = taskParent.dir("")
+        for (filter in actions) {
+            if (filter is IncludeFilter) {
+                try {
+                    filter.apply(products!!, baseDir)
+                } catch (e: IOException) {
+                    throw ProductsProviderException(e)
+                }
+            }
+        }
+        actions.clear()
+
+        for (o in futureProducts) {
+            products!!.addAll(ProductUtils.expand(o))
+        }
+        futureProducts.clear()
+
+        for (product in products!!) {
+            try {
+                product.fingerprint()
+            } catch (e: ProductException) {
+                throw ProductsProviderException(e)
+            }
+        }
+        return this
+    }
+
+    @Synchronized
+    @Throws(YABuildException::class)
+    override fun get(): MutableList<Product> {
+        if (products == null) {
+            build()
+        }
+        return products!!
+    }
+
+    @get:Throws(YABuildException::class)
+    open val isEmpty: Boolean
+        get() = get()!!.isEmpty()
+
+    override fun toString(): String {
+        val sb = StringBuilder("ProductsProvider{")
+        sb.append("products=").append(products)
+        sb.append('}')
+        return sb.toString()
+    }
+
+    override val taskInstances: MutableList<TaskInstance> get() {
+        val deps = ArrayList<TaskInstance>()
+        for (o in futureProducts) {
+            if (o is TaskInstance) {
+                deps.add(o)
+            } else if (o is Product) {
+                // do nothing
+            } else if (o is TaskInstancesDependency) {
+                deps.addAll(o.taskInstances)
+            } else {
+                throw RuntimeException("Unkown dependency type")
+            }
+        }
+        return deps
+    }
+
+    open fun addFutureProduct(obj: Any?) {
+        futureProducts.add(obj)
+    }
+
+    companion object {
+        @Serial
+        private const val serialVersionUID = 1L
+    }
+}

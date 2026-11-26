@@ -2,11 +2,12 @@
 
 ## Project Overview
 
-YABuild is a proof-of-concept build tool written mostly in Java 17 with a Groovy-based DSL. It models projects, modules, tasks, task dependencies, and incremental inputs/outputs. The repository is a Maven multi-module project.
+YABuild is a proof-of-concept build tool with a Kotlin core targeting Java 17 and Groovy and Kotlin configuration DSLs. It models projects, modules, tasks, task dependencies, and incremental inputs/outputs. The repository is a Maven multi-module project.
 
 ## Repository Layout
 
 - `core/`: core build engine, DSL, API, graph, command-line entry points, and utilities.
+- `groovy-dsl/` and `kotlin-dsl/`: configuration providers for project and module scripts.
 - `extensions/`: built-in task and plugin implementations plus integration-style test resources.
 - `tests/`: shared test helpers and test fixtures used by other modules.
 - `docs/`: user-facing notes and module documentation.
@@ -24,7 +25,7 @@ Use the Maven wrapper instead of a system Maven install.
 
 - Follow the existing Java style in nearby files; keep changes small and local.
 - Preserve Java 17 compatibility.
-- Keep public API changes deliberate, especially under `core/src/main/java/com/github/kostyasha/yabuild/api`.
+- Keep public API changes deliberate, especially under `core/src/main/kotlin/com/github/kostyasha/yabuild/api`.
 - The Groovy DSL and `*.gdsl` files are part of the developer experience; update tests or fixtures when DSL behavior changes.
 - Prefer typed model changes over stringly typed parsing when working with tasks, fields, products, or dependency paths.
 - Do not remove generated service metadata under `META-INF/yabuild` without confirming the extension discovery path still works.

@@ -11,9 +11,8 @@ There are a few fundamental things:
 
 ## Features
 
-- Project/module definition DSL is based on groovy because it so dynamic as ruby.
-- Define module tasks in `yabuild_module.groovy` and include modules in `yabuild_project.groovy`.
-- Core is written and run in Java, no more ruby GIL locks for heavy tasks in comparison to rake.
+- The build engine is written in Kotlin and runs on Java 17.
+- The CLI includes two configuration modules. `groovy-dsl` reads `yabuild_project.groovy` and `yabuild_module.groovy`. `kotlin-dsl` reads the corresponding `.kts` files. Embedded applications can depend on `core` and add the configuration module they use.
 - Project contains modules which belong to project (clear terminology in comparison to gradle).
 - All modules are loaded in the same JVM and exist as objects (in comparison to rake which is limited to single module).
 - Tasks dependency tree read and verified after project/modules load. That allows to build task tree before running build.

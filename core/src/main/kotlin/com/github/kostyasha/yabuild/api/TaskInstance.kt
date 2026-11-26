@@ -1,0 +1,81 @@
+package com.github.kostyasha.yabuild.api
+
+import com.github.kostyasha.yabuild.api.module.Module
+import com.github.kostyasha.yabuild.dsl.ScriptActions
+import com.github.kostyasha.yabuild.dsl.TaskSpec
+import java.util.ArrayList
+
+/** A task registration can be referenced before its implementation is known. */
+open class TaskInstance(open val module: Module?, open var taskClass: Class<out AbstractTask>?) {
+    open var taskName: String? = null
+
+    /**
+     * If it null, then task was not registered.
+     */
+    open var taskSpec: TaskSpec? = null
+
+    private var createdTask: AbstractTask? = null
+    @get:Synchronized
+    open val task: AbstractTask
+        get() = createdTask ?: createTask().also { createdTask = it }
+
+    @Synchronized
+    open fun setTask(value: AbstractTask?) {
+        createdTask = value
+    }
+
+    private val modifyClosures: MutableList<Any> = ArrayList()
+    private val dependencies: MutableList<TaskInstance> = ArrayList()
+
+    /**
+     * Creates Task and wires it's dependencies.
+     * Initialise fields only before task execution when it's deps are built.
+     */
+    @Synchronized
+    open fun createTask(): AbstractTask {
+        val taskClass = this.taskClass
+        try {
+            // materialize task object
+            checkNotNull(taskClass) { "Task " + taskName + " wasn't registered" }
+
+            val task = taskClass.getDeclaredConstructor().newInstance()
+            val owner = checkNotNull(module) { "Can't create a real Task, because TaskInstance contains null module!" }
+            setTask(task)
+            task.taskName = taskName
+            task.setModule(owner)
+
+            taskSpec?.let { spec ->
+                task.description = spec.description
+                task.otherProperties = spec.getOtherProperties()
+                spec.getOtherProperties().values.filterIsInstanceTo(dependencies)
+            }
+            for (dependency in dependencies) {
+                task.addDepends(owner.project.moduleRegistry.getTask(dependency.fullPath))
+            }
+            return task
+        } catch (e: Throwable) {
+            throw RuntimeException("Task name: " + taskName, e)
+        }
+    }
+
+    open fun addModifyClosure(closure: Any) {
+        modifyClosures.add(closure)
+    }
+
+    /**
+     * Must be applied before tasks dependency resolution as it may change deps.
+     */
+    open fun applyModifications() {
+        val spec = checkNotNull(taskSpec) { "Task '" + taskName + "' not registered!" }
+
+        modifyClosures.forEach { ScriptActions.invoke(it, spec, spec) }
+    }
+
+    open val fullPath: String
+        get() = module!!.getPath() + ":" + taskName
+
+    open fun adddepends(vararg instances: TaskInstance) {
+        dependencies.addAll(instances)
+    }
+
+}

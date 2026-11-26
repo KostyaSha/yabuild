@@ -1,0 +1,95 @@
+package com.github.kostyasha.yabuild.commands
+
+import com.github.kostyasha.yabuild.api.Project
+import com.github.kostyasha.yabuild.api.TaskResult
+import com.github.kostyasha.yabuild.build.BuildPlan
+import com.github.kostyasha.yabuild.build.ParallelBuildPlanExecutor
+import com.github.kostyasha.yabuild.logging.BuildConsoleAppender
+import com.github.kostyasha.yabuild.logging.ConsoleBuildLogger
+import com.github.kostyasha.yabuild.logging.ConsoleMode
+import java.io.File
+import java.io.OutputStreamWriter
+import java.nio.charset.StandardCharsets
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardOpenOption
+import java.util.concurrent.Callable
+import picocli.CommandLine
+
+@CommandLine.Command(name = "build", mixinStandardHelpOptions = true, description = ["Starts build of selected task"])
+open class BuildCmd : Callable<Int> {
+    @CommandLine.Parameters(description = ["Full path of a task."])
+    private var taskPath: String? = null
+
+    @CommandLine.Option(names = ["-p", "--projectPath"], description = ["Project root"])
+    private var projectPath = ""
+
+    @CommandLine.Option(names = ["--explain"], description = ["Show why each task runs or is up to date"])
+    private var explain = false
+
+    @CommandLine.Option(
+        names = ["-j", "--jobs"],
+        paramLabel = "N",
+        description = ["Maximum parallel tasks (default: 1, sequential)"]
+    )
+    private var jobs = 1
+
+    @CommandLine.Option(names = ["--console"], description = ["Console output: \${COMPLETION-CANDIDATES} (default: auto)"])
+    private var console = ConsoleMode.auto
+
+    @CommandLine.Option(
+        names = ["--log-file"],
+        paramLabel = "PATH",
+        description = ["Append plain build output to this UTF-8 file"]
+    )
+    private var logFile: Path? = null
+
+    @CommandLine.Spec
+    private lateinit var spec: CommandLine.Model.CommandSpec
+
+    @Throws(java.lang.Exception::class)
+    override fun call(): Int {
+        if (jobs < 1) throw CommandLine.ParameterException(spec.commandLine(), "--jobs must be positive")
+        val interactive = console.interactive(
+            System.console() != null,
+            System.getenv("CI"),
+            System.getenv("TERM")
+        )
+        val writer = if (logFile == null) null else Files.newBufferedWriter(
+            logFile, StandardCharsets.UTF_8,
+            StandardOpenOption.CREATE, StandardOpenOption.APPEND
+        )
+        writer.use { file ->
+            ConsoleBuildLogger(
+                OutputStreamWriter(System.out, StandardCharsets.UTF_8),
+                interactive,
+                file
+            ).use { logger ->
+                BuildConsoleAppender.bind(logger).use { diagnostics ->
+                    val project =
+                        Project(File(projectPath).absoluteFile, logger)
+                    project.logln("Running task: ", taskPath)
+                    if (jobs > 1) project.setBuildPlanExecutor(
+                        ParallelBuildPlanExecutor(
+                            project.taskExecutor,
+                            jobs
+                        )
+                    )
+                    project.taskExecutor.setExplain(explain)
+                    try {
+                        project.loadProject()
+                        val plan: BuildPlan = project.startTask(taskPath)
+                        if (plan.result != TaskResult.FAIL) return CommandLine.ExitCode.OK
+                        project.logln("Build failed!")
+                    } catch (e: java.lang.RuntimeException) {
+                        project.logln("Build failed: ", e)
+                        throw e
+                    } finally {
+                        project.printStream.flush()
+                    }
+                    return CommandLine.ExitCode.SOFTWARE
+                }
+            }
+        }
+    }
+}

@@ -190,6 +190,7 @@ public class ProjectTest {
     public void kotlinDsl() throws YABuildException, IOException {
         final Project project = new Project(prepareProject("kotlin_dsl"));
         project.loadProject();
+        assertThat(project.isDebug()).isFalse();
         final BuildPlan buildPlan = project.startTask("//:second");
 
         assertThat(buildPlan.getResult())

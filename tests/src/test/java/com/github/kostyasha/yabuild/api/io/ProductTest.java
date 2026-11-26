@@ -1,5 +1,6 @@
 package com.github.kostyasha.yabuild.api.io;
 
+import com.github.kostyasha.yabuild.api.TaskState;
 import com.github.kostyasha.yabuild.exceptions.YABuildException;
 import org.apache.commons.io.FileUtils;
 import org.junit.jupiter.api.Nested;
@@ -8,14 +9,29 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.ObjectInputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
+import java.util.List;
 
 import static com.github.kostyasha.yabuild.api.io.Product.newProduct;
 import static org.assertj.core.api.Assertions.assertThat;
 
 public class ProductTest {
+
+    /** The fixture was serialized by the Java engine at 195c6db. */
+    @Test
+    void readsFingerprintFromJavaTaskCache() throws Exception {
+        try (var in = new ObjectInputStream(getClass().getResourceAsStream("/cache/state-java17.bin"))) {
+            var state = (TaskState) in.readObject();
+            assertThat(state.getImplementationClasses()).containsEntry("example.Helper", "previous-checksum");
+            assertThat(state.getInput("mode")).isEqualTo("debug");
+            var product = (Product) ((List<?>) state.getOutput()).get(0);
+            assertThat(product.getDigest()).containsExactly(1, 2, 3);
+            assertThat(product.getMTime()).isEqualTo(1.25);
+        }
+    }
 
     @Nested
     public class Changed {

@@ -23,7 +23,7 @@ class ParallelBuildPlanExecutor(taskExecutor: TaskExecutor, private val jobs: In
         try {
             if (plan.buildOrder.isEmpty()) return
             executeTasks(plan, workers, preparation)
-            plan.result = plan.buildOrder.minBy { it.result.getOrdinal() }.result
+            plan.result = plan.buildOrder.minBy { checkNotNull(it.getResult()).getOrdinal() }.getResult()
         } catch (e: ExecutionException) {
             log.error("Parallel build failed", e.cause)
         } catch (e: RuntimeException) {
@@ -43,35 +43,35 @@ class ParallelBuildPlanExecutor(taskExecutor: TaskExecutor, private val jobs: In
         val prerequisites = plan.buildOrder.associateWith(plan::getPrerequisites)
         val inputs = plan.buildOrder.associateWith { task ->
             if (prerequisites.getValue(task).isEmpty()) emptyList()
-            else task.module.project.fieldsInitializer.planEarlyInputs(task)
+            else task.getModule().project.fieldsInitializer.planEarlyInputs(task)
         }
         val finished = mutableMapOf<String, CompletableFuture<Void>>()
         for (task in plan.buildOrder) {
-            val dependencies = prerequisites.getValue(task).map { finished.getValue(it.fullPath) }
+            val dependencies = prerequisites.getValue(task).map { finished.getValue(it.getFullPath()) }
             val early = inputs.getValue(task)
             val ready = early.map { input ->
-                val producers = input.producers().map { finished.getValue(it.fullPath) }
+                val producers = input.producers.map { finished.getValue(it.fullPath) }
                 after(producers).thenRunAsync({
                     try {
-                        task.progress("Preparing input '${input.fieldName()}'")
-                        input.bind().run()
-                        task.module.project.buildLogger.emit(BuildEvent.InputPrepared(task.fullPath, input.fieldName()))
+                        task.progress("Preparing input '${input.fieldName}'")
+                        input.bind.run()
+                        task.getModule().project.buildLogger.emit(BuildEvent.InputPrepared(task.getFullPath(), input.fieldName))
                     } catch (e: Throwable) {
-                        task.result = TaskResult.FAIL
-                        val logger = task.module.project.buildLogger
-                        logger.emit(BuildEvent.Message(task.fullPath, "Failed to prepare '${input.fieldName()}': $e"))
-                        logger.emit(BuildEvent.Finished(task.fullPath, TaskResult.FAIL))
-                        throw IllegalStateException("Preparing '${input.fieldName()}' of ${task.fullPath}", e)
+                        task.setResult(TaskResult.FAIL)
+                        val logger = task.getModule().project.buildLogger
+                        logger.emit(BuildEvent.Message(task.getFullPath(), "Failed to prepare '${input.fieldName}': $e"))
+                        logger.emit(BuildEvent.Finished(task.getFullPath(), TaskResult.FAIL))
+                        throw IllegalStateException("Preparing '${input.fieldName}' of ${task.getFullPath()}", e)
                     }
                 }, preparation)
             }
-            finished[task.fullPath] = after(dependencies + ready).thenRunAsync({
+            finished[task.getFullPath()] = after(dependencies + ready).thenRunAsync({
                 if (early.isNotEmpty()) {
                     // The task spec may be reused. Only replace this execution's pending bindings.
-                    task.otherProperties = task.otherProperties - early.map { it.fieldName() }.toSet()
+                    task.otherProperties = (task.otherProperties.orEmpty() - early.map { it.fieldName }.toSet()).toMutableMap()
                 }
                 taskExecutor.execTask(task)
-                check(task.result != TaskResult.FAIL) { "Task ${task.fullPath} failed" }
+                check(task.getResult() != TaskResult.FAIL) { "Task ${task.getFullPath()} failed" }
             }, workers)
         }
         after(finished.values).get()
