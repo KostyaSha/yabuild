@@ -7,6 +7,7 @@ import java.io.Serializable;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.Consumer;
 
 public class TaskState implements Serializable {
     @Serial
@@ -46,15 +47,20 @@ public class TaskState implements Serializable {
      * Verify that output files was not modified locally between runs.
      */
     public ChangeStatus getOutputChangeStatus() {
+        return getOutputChangeStatus(null);
+    }
+
+    public ChangeStatus getOutputChangeStatus(Consumer<String> explain) {
         if (output instanceof Collection cl) {
             for (Object o : cl) {
                 if (o instanceof Product pr) {
                     if (!pr.getSrcFile().exists()) {
                         // fast check
-                        // file deleted
+                        if (explain != null) explain.accept("Output '" + pr.getDst() + "' is missing.");
                         return ChangeStatus.CHANGED;
                     }
                     if (pr.isChanged()) {
+                        if (explain != null) explain.accept("Output '" + pr.getDst() + "' differs from the saved fingerprint.");
                         return ChangeStatus.CHANGED;
                     }
                 }

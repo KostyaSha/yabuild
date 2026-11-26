@@ -4,6 +4,8 @@ import com.github.kostyasha.yabuild.api.ChangeStatus;
 import com.github.kostyasha.yabuild.api.Extension;
 import com.github.kostyasha.yabuild.exceptions.YABuildException;
 
+import java.util.function.Consumer;
+
 /**
  * Custom field class itself can implement this interface to handle change status.
  */
@@ -21,4 +23,8 @@ public interface FieldChange {
                                Object oldValue,
                                String fieldName) throws YABuildException;
 
+    /** Optionally report details from the same comparison that decides the status. */
+    default ChangeStatus processChange(Object newValue, Object oldValue, String fieldName, Consumer<String> explain) {
+        return processChange(newValue, oldValue, fieldName);
+    }
 }

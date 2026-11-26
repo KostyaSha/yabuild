@@ -14,6 +14,7 @@ import org.slf4j.LoggerFactory;
 import java.lang.reflect.Field;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Consumer;
 
 public class SequientialFieldsProcessor implements FieldsProcessor {
     private static final Logger log = LoggerFactory.getLogger(SequientialFieldsProcessor.class);
@@ -36,6 +37,11 @@ public class SequientialFieldsProcessor implements FieldsProcessor {
                                      boolean optional,
                                      boolean ignoreChangeStatus,
                                      AbstractTask task) throws YABuildException {
+        return processField(field, optional, ignoreChangeStatus, task, null);
+    }
+
+    private ChangeStatus processField(Field field, boolean optional, boolean ignoreChangeStatus,
+                                      AbstractTask task, Consumer<String> explain) {
         final String fieldName = field.getName();
         Object fieldObject;
         try {
@@ -60,25 +66,26 @@ public class SequientialFieldsProcessor implements FieldsProcessor {
             if (oldValue == null) {
                 return ChangeStatus.UPTODATE;
             } else {
+                if (explain != null) explain.accept("value was cleared");
                 return ChangeStatus.CHANGED;
             }
         }
 
-        return getChangeStatus(fieldObject, oldValue, fieldName);
+        return getChangeStatus(fieldObject, oldValue, fieldName, explain);
     }
 
     private ChangeStatus getChangeStatus(Object fieldObject,
-                                                  Object oldValue,
-                                                  String fieldName) throws YABuildException {
+                                         Object oldValue,
+                                         String fieldName, Consumer<String> explain) throws YABuildException {
         if (fieldObject instanceof FieldChange fieldChange) {
-            final ChangeStatus changeStatus = fieldChange.processChange(fieldObject, oldValue, fieldName);
+            final ChangeStatus changeStatus = fieldChange.processChange(fieldObject, oldValue, fieldName, explain);
             if (changeStatus != null) {
                 return changeStatus;
             }
         }
 
         for (FieldChange fieldChange : fieldChanges) {
-            final ChangeStatus changeStatus = fieldChange.processChange(fieldObject, oldValue, fieldName);
+            final ChangeStatus changeStatus = fieldChange.processChange(fieldObject, oldValue, fieldName, explain);
             if (changeStatus != null) {
                 return changeStatus;
             }
@@ -89,6 +96,13 @@ public class SequientialFieldsProcessor implements FieldsProcessor {
 
     @Override
     public ChangeStatus processFields(AbstractTask task) throws YABuildException {
+        return processFields(task, null);
+    }
+
+    @Override
+    public ChangeStatus processFields(AbstractTask task, List<String> reasons) throws YABuildException {
+        TaskState previousState = task.getPreviousState();
+        boolean report = reasons != null && previousState != null;
         final Class<? extends AbstractTask> taskClass = task.getClass();
         ChangeStatus changeStatus = ChangeStatus.NOINPUT;
         final List<Field> inputs = FieldUtils.getFieldsListWithAnnotation(taskClass, Input.class);
@@ -96,14 +110,20 @@ public class SequientialFieldsProcessor implements FieldsProcessor {
             final Input annotation = field.getAnnotation(Input.class);
             boolean optional = !annotation.required();
             boolean ignoreChangeStatus = annotation.ignoreChangeStatus();
-//            boolean optional = false;
-//            for (Annotation an : field.getDeclaredAnnotations()) {
-//                if (an instanceof Optional) {
-//                    optional = true;
-//                    break;
-//                }
-//            }
-            final ChangeStatus status = processField(field, optional, ignoreChangeStatus, task);
+            int before = report ? reasons.size() : 0;
+            String name = field.getName();
+            Consumer<String> details = report && annotation.serializable() && !ignoreChangeStatus
+                    ? detail -> reasons.add("Input '" + name + "': " + detail + ".")
+                    : null;
+            final ChangeStatus status = processField(field, optional, ignoreChangeStatus, task, details);
+            if (report && reasons.size() == before && status.level < ChangeStatus.UPTODATE.level) {
+                String reason = switch (status) {
+                    case ALWAYSRUN -> "requires execution on every build";
+                    case NEW -> "has no previous value";
+                    default -> "value changed";
+                };
+                reasons.add("Input '" + name + "': " + reason + ".");
+            }
             log.debug("Field '{}' change status: '{}'", field.getName(), status.text);
             if (status.level < changeStatus.level) {
                 log.debug("Field '{}' changed task status to '{}'", field.getName(), status.text);
@@ -111,10 +131,9 @@ public class SequientialFieldsProcessor implements FieldsProcessor {
             }
         }
 
-        TaskState previousState = task.getPreviousState();
         ChangeStatus outputChangeStatus = ChangeStatus.NEW;
         if (previousState != null) {
-            outputChangeStatus = previousState.getOutputChangeStatus();
+            outputChangeStatus = previousState.getOutputChangeStatus(reasons == null ? null : reasons::add);
         }
         if (outputChangeStatus.level < changeStatus.level) {
             log.debug("@Output changed task status to '{}'", outputChangeStatus.text);

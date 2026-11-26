@@ -14,6 +14,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 
 import static com.diogonunes.jcolor.Ansi.colorize;
 import static com.diogonunes.jcolor.Attribute.BLUE_TEXT;
@@ -28,6 +30,11 @@ public class DefaultTaskExecutor extends TaskExecutor {
     }
 
     private boolean logging = true;
+    private boolean explain;
+
+    public void setExplain(boolean explain) {
+        this.explain = explain;
+    }
 
     @Override
     public void execTask(AbstractTask task) throws TaskFailure, InterruptedException {
@@ -58,27 +65,31 @@ public class DefaultTaskExecutor extends TaskExecutor {
 //            }
 
             // now we can compare previous run and new run.
-            ChangeStatus changeStatus = fieldsProcessor.processFields(task);
+            List<String> reasons = explain ? new ArrayList<>() : null;
+            ChangeStatus changeStatus = explain
+                    ? fieldsProcessor.processFields(task, reasons)
+                    : fieldsProcessor.processFields(task);
 
             TaskState previousState = task.getPreviousState();
             if (previousState == null || previousState.getTaskVersion() == null) {
                 changeStatus = ChangeStatus.NEW;
-            } else {
-                if (previousState.getTaskVersion() != annotation.version()) {
-                    log.debug("Task version changed");
-                    task.log("Task version changed old: ",
-                            previousState.getTaskVersion(),
-                            " new: ",
-                            annotation.version());
-                    changeStatus = ChangeStatus.CHANGED;
+                if (explain) {
+                    reasons.add(previousState == null ? "No saved task state." : "Saved state has no task version.");
+                }
+            } else if (previousState.getTaskVersion() != annotation.version()) {
+                changeStatus = ChangeStatus.CHANGED;
+                if (explain) {
+                    reasons.add("Task version changed from " + previousState.getTaskVersion() + " to " + annotation.version() + ".");
+                } else {
+                    task.log("Task version changed old: ", previousState.getTaskVersion(), " new: ", annotation.version());
                 }
             }
 
             if (task.isAlwaysRun()) {
                 changeStatus = ChangeStatus.ALWAYSRUN;
+                if (explain) reasons.add("Task is configured to always run.");
             }
 
-//            if (log.isWarnEnabled()) parent.log("Task");
             if (logging) {
                 String logLine = colorize("> Executing ", BOLD())
                                  + colorize(task.getFullPath(), BOLD(), BLUE_TEXT())
@@ -90,7 +101,15 @@ public class DefaultTaskExecutor extends TaskExecutor {
 //                task.logln(colorize(changeStatus.text, BOLD(), GREEN_TEXT()));
             }
 
-            // TODO verify
+            if (explain) {
+                if (changeStatus.level >= ChangeStatus.UPTODATE.level) {
+                    reasons.add("Inputs and recorded output are up to date.");
+                }
+                for (String reason : reasons) {
+                    task.logln("  ", reason);
+                }
+            }
+
             if (changeStatus.level < ChangeStatus.UPTODATE.level) {
                 // delete task dir
 //                task.cleanTaskDir();

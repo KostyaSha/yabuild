@@ -7,6 +7,8 @@ import com.github.kostyasha.yabuild.exceptions.YABuildException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.function.Consumer;
+
 import static com.github.kostyasha.yabuild.utils.ProductUtils.compareProducts;
 
 public class IncrementalProductsProviderFieldChange implements FieldChange {
@@ -19,6 +21,11 @@ public class IncrementalProductsProviderFieldChange implements FieldChange {
 
     @Override
     public ChangeStatus processChange(Object newValue, Object oldValue, String fieldName) throws YABuildException {
+        return processChange(newValue, oldValue, fieldName, null);
+    }
+
+    @Override
+    public ChangeStatus processChange(Object newValue, Object oldValue, String fieldName, Consumer<String> explain) {
         if (!(IncrementalProductsProvider.class == newValue.getClass())) {
             return null;
         }
@@ -29,7 +36,7 @@ public class IncrementalProductsProviderFieldChange implements FieldChange {
         // we don't care if it's Incremental or not, we need only product list
         if (oldValue instanceof ProductsProvider oldPP) {
             ipv.setOldProductsProvider(oldPP);
-            final ChangeStatus changeStatus = compareProducts(ipv.get(), oldPP.get());
+            final ChangeStatus changeStatus = compareProducts(ipv.get(), oldPP.get(), explain);
             if (changeStatus == ChangeStatus.UPTODATE) {
                 log.debug("Field '{}' is {}", fieldName, changeStatus.text);
                 return ChangeStatus.UPTODATE;

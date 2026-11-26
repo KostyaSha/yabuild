@@ -9,7 +9,7 @@ import java.io.File;
 import java.util.concurrent.Callable;
 
 @CommandLine.Command(name = "build",
-//        mixinStandardHelpOptions = true,
+        mixinStandardHelpOptions = true,
         description = "Starts build of selected task")
 public class BuildCmd implements Callable<Integer> {
     @CommandLine.Parameters(description = "Full path of a task.")
@@ -18,12 +18,16 @@ public class BuildCmd implements Callable<Integer> {
     @CommandLine.Option(names = {"-p", "--projectPath"}, description = "Project root")
     private String projectPath = "";
 
+    @CommandLine.Option(names = "--explain", description = "Show why each task runs or is up to date")
+    private boolean explain;
+
     @Override
     public Integer call() {
         System.out.println("Running task: " + taskPath);
 
         final File projectDir = new File(projectPath);
         final Project project = new Project(projectDir.getAbsoluteFile());
+        project.getTaskExecutor().setExplain(explain);
         project.loadProject();
         final BuildPlan buildPlan = project.startTask(taskPath);
         if (buildPlan.getResult() == TaskResult.FAIL) {

@@ -26,6 +26,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -36,69 +37,59 @@ public final class ProductUtils {
     private ProductUtils() {
     }
 
-    public static ChangeStatus compareProducts(List<Product> newProductss, List<Product> oldProductss) {
-        if (oldProductss == null) {
-            return ChangeStatus.NEW;
-        }
+    public static ChangeStatus compareProducts(List<Product> current, List<Product> previous) {
+        return compareProducts(current, previous, null);
+    }
 
-        HashMap<String, HashSet<Product>> added = new HashMap<>();
-        HashMap<String, HashSet<Product>> removed = new HashMap<>();
-        HashMap<String, HashSet<Product>> same = new HashMap<>();
-        HashMap<String, HashSet<Product>> changed = new HashMap<>();
+    public static ChangeStatus compareProducts(List<Product> current, List<Product> previous, Consumer<String> explain) {
+        if (previous == null) return ChangeStatus.NEW;
 
-        HashMap<String, HashSet<Product>> newMap = new HashMap<>();
-        for (Product pr : newProductss) {
-            newMap.computeIfAbsent(pr.getDst(), k -> new HashSet<>());
-            newMap.get(pr.getDst()).add(pr);
-        }
+        Map<String, HashSet<Product>> newMap = byDestination(current);
+        Map<String, HashSet<Product>> oldMap = byDestination(previous);
+        ChangeStatus status = ChangeStatus.UPTODATE;
 
-        HashMap<String, HashSet<Product>> oldMap = new HashMap<>();
-        for (Product pr : oldProductss) {
-            oldMap.computeIfAbsent(pr.getDst(), k -> new HashSet<>());
-            oldMap.get(pr.getDst()).add(pr);
-        }
-
-        for (Map.Entry<String, HashSet<Product>> entry : newMap.entrySet()) {
-            final String dst = entry.getKey();
-            final HashSet<Product> newProducts = entry.getValue();
-            final HashSet<Product> oldProducts = oldMap.get(dst);
-            // first ensure that we have no meta collisions
+        for (var entry : newMap.entrySet()) {
+            String destination = entry.getKey();
+            HashSet<Product> newProducts = entry.getValue();
+            HashSet<Product> oldProducts = oldMap.remove(destination);
             verifyMetaCollision(newProducts);
-
             if (oldProducts == null) {
-                added.computeIfAbsent(dst, k -> new HashSet<>());
-                added.get(dst).addAll(newProducts);
-            } else {
-                // TODO decide what to do with multiple products
-                verifyMetaCollision(oldProducts);
+                status = ChangeStatus.CHANGED;
+                if (explain != null) explain.accept("added '" + destination + "'");
+                continue;
+            }
 
-                final Product newProduct = newProducts.iterator().next();
-                final Product oldProduct = oldProducts.iterator().next();
-                if (newProduct.isChanged(oldProduct)) {
-                    changed.computeIfAbsent(dst, k -> new HashSet<>());
-                    changed.get(dst).addAll(newProducts);
-                } else {
-                    same.computeIfAbsent(dst, k -> new HashSet<>());
-                    same.get(dst).addAll(newProducts);
+            verifyMetaCollision(oldProducts);
+            Product product = newProducts.iterator().next();
+            Product old = oldProducts.iterator().next();
+            if (product.isChanged(old)) {
+                status = ChangeStatus.CHANGED;
+                if (explain != null) {
+                    if (product.getDigest() == null || old.getDigest() == null) {
+                        explain.accept("missing fingerprint for '" + destination + "'");
+                    } else if (!Arrays.equals(product.getDigest(), old.getDigest())) {
+                        explain.accept("contents changed for '" + destination + "'");
+                    }
+                    if (!Objects.equals(product.getMeta(), old.getMeta())) {
+                        explain.accept("metadata changed for '" + destination + "'");
+                    }
                 }
             }
         }
 
-        for (Map.Entry<String, HashSet<Product>> entry : oldMap.entrySet()) {
-            final String dst = entry.getKey();
-            final HashSet<Product> oldProducts = entry.getValue();
-            final HashSet<Product> newProducts = newMap.get(dst);
-            if (newProducts == null || newProducts.isEmpty()) {
-                removed.computeIfAbsent(dst, k -> new HashSet<>());
-                removed.get(dst).addAll(oldProducts);
-            }
+        for (String removed : oldMap.keySet()) {
+            status = ChangeStatus.CHANGED;
+            if (explain != null) explain.accept("removed '" + removed + "'");
         }
+        return status;
+    }
 
-        if (!changed.isEmpty() || !added.isEmpty() || !removed.isEmpty()) {
-            return ChangeStatus.CHANGED;
+    private static Map<String, HashSet<Product>> byDestination(List<Product> products) {
+        Map<String, HashSet<Product>> result = new HashMap<>();
+        for (Product product : products) {
+            result.computeIfAbsent(product.getDst(), key -> new HashSet<>()).add(product);
         }
-
-        return ChangeStatus.UPTODATE;
+        return result;
     }
 
     public static void verifyMetaCollision(Product... products) {

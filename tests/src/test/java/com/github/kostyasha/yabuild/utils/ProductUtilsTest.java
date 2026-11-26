@@ -1,5 +1,6 @@
 package com.github.kostyasha.yabuild.utils;
 
+import com.github.kostyasha.yabuild.api.ChangeStatus;
 import com.github.kostyasha.yabuild.api.io.Product;
 import org.apache.commons.io.FileUtils;
 import org.junit.jupiter.api.Nested;
@@ -8,6 +9,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
 
 import static com.github.kostyasha.yabuild.api.io.Product.newProduct;
@@ -17,6 +19,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ProductUtilsTest {
     static {
         System.setProperty("java.io.tmpdir", "target");
+    }
+
+    @Test
+    void explainsMetadataChangesWithIdenticalContents() {
+        Product before = newProduct("file", "assets/file.txt").setDigest(new byte[]{1});
+        Product after = new Product(before).setMeta("mode", "executable");
+        List<String> reasons = new ArrayList<>();
+        assertThat(ProductUtils.compareProducts(List.of(after), List.of(before), reasons::add))
+                .isEqualTo(ChangeStatus.CHANGED);
+        assertThat(reasons).containsExactly("metadata changed for 'assets/file.txt'");
     }
 
     @Nested

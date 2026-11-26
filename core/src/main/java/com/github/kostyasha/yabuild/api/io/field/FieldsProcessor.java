@@ -5,6 +5,7 @@ import com.github.kostyasha.yabuild.api.AbstractTask;
 import com.github.kostyasha.yabuild.exceptions.YABuildException;
 
 import java.lang.reflect.Field;
+import java.util.List;
 
 public interface FieldsProcessor {
 
@@ -15,4 +16,8 @@ public interface FieldsProcessor {
 
     ChangeStatus processFields(AbstractTask task) throws YABuildException;
 
+    /** Collect rebuild reasons when the caller requests them. */
+    default ChangeStatus processFields(AbstractTask task, List<String> reasons) throws YABuildException {
+        return processFields(task);
+    }
 }
