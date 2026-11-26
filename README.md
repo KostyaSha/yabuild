@@ -52,6 +52,8 @@ There are a few fundamental things:
 - Plugins with hooks into lifecycle: i.e. build failure notifications
 - Lazy loading/unloading fields data for executed tasks (measure/profile RAM on a big project first)
 - Find better project name for files and packages.
+- remember line numbers in dsl and report in error for corresponding task failure.
+- IDE build protocol
 
 ## If you still want to try
 
