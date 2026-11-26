@@ -24,12 +24,20 @@ class IdeProtocolTest {
         Files.writeString(root.resolve("yabuild_project.groovy"), "includeModule('sub')");
         String script = "tasks.registerScripted('item') { throw new AssertionError('must not run') }";
         Files.writeString(root.resolve("yabuild_module.groovy"), script);
-        Files.writeString(root.resolve("sub/yabuild_module.groovy"), script);
+        Files.writeString(root.resolve("sub/yabuild_module.groovy"), "include('shared.groovy')");
+        Files.writeString(root.resolve("sub/shared.groovy"), """
+                ['item', 'other'].each { name ->
+                    tasks.registerScripted(name) { throw new AssertionError('must not run') }
+                }
+                """);
         Path file = root.resolve("events");
         assertThat(CLI.getCommandLine().execute("list", "-p", root.toString(), "--events-file", file.toString())).isZero();
         var records = records(file);
         assertThat(records.get(records.size() - 1)).isEqualTo(JSON.readTree("""
-                {"type":"tasks","paths":["//:item","//sub:item"]}
+                {"type":"tasks","paths":["//:item","//sub:item","//sub:other"],"declarations":{
+                  "//:item":{"file":"yabuild_module.groovy","line":1},
+                  "//sub:item":{"file":"sub/shared.groovy","line":2},
+                  "//sub:other":{"file":"sub/shared.groovy","line":2}}}
                 """));
     }
 

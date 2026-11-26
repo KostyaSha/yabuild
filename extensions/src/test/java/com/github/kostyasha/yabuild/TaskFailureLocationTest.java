@@ -7,6 +7,7 @@ import com.github.kostyasha.yabuild.commands.CLI;
 import com.github.kostyasha.yabuild.dsl.Task;
 import com.github.kostyasha.yabuild.test.TempDirResourcesFactory;
 import com.github.kostyasha.yabuild.test.TestResources;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -24,6 +25,20 @@ public class TaskFailureLocationTest {
         @Override public void doBuild() {
             throw new IllegalStateException("archive missing");
         }
+    }
+
+    @Test
+    void listsRunTargetsForBothIncludedScripts(@TestResources(subdir = "projects/failure_location")
+            @TempDir(factory = TempDirResourcesFactory.class) Path project) throws Exception {
+        var events = project.resolve("tasks.jsonl");
+        assertThat(CLI.getCommandLine().execute("list", "-p", project.toString(), "--events-file", events.toString())).isZero();
+        var json = new ObjectMapper();
+        var lines = Files.readAllLines(events);
+        var tasks = json.readTree(lines.get(lines.size() - 1));
+        assertThat(tasks.path("declarations")).isEqualTo(json.readTree("""
+                {"//:brokenGroovy":{"file":"scripts/archive.groovy","line":2},
+                 "//:brokenKotlin":{"file":"scripts/tasks.kts","line":6}}
+                """));
     }
 
     @ParameterizedTest

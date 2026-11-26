@@ -1,6 +1,7 @@
 package com.github.kostyasha.yabuild.commands
 
 import com.github.kostyasha.yabuild.api.Project
+import com.github.kostyasha.yabuild.dsl.TaskDeclaration
 import com.github.kostyasha.yabuild.logging.BuildConsoleAppender
 import com.github.kostyasha.yabuild.logging.BuildEventWriter
 import com.github.kostyasha.yabuild.logging.BuildLogger
@@ -26,21 +27,22 @@ open class ListTasksCmd : Runnable {
         val path = eventsFile
         if (path == null) {
             ConsoleBuildLogger(OutputStreamWriter(System.err, Charsets.UTF_8), false).use { logger ->
-                paths(logger).forEach(spec.commandLine().out::println)
+                tasks(logger).keys.forEach(spec.commandLine().out::println)
             }
         } else {
             Files.newBufferedWriter(path).use { stream ->
                 val events = BuildEventWriter(stream)
-                events.tasks(paths(events))
+                events.tasks(tasks(events))
             }
         }
     }
 
-    private fun paths(logger: BuildLogger): List<String> = BuildConsoleAppender.bind(logger).use {
+    private fun tasks(logger: BuildLogger): Map<String, TaskDeclaration?> = BuildConsoleAppender.bind(logger).use {
         val project = Project(File(projectPath).absoluteFile, logger)
         try {
             project.loadProject()
             project.mGraph.graph.vertexSet().map { it.fullPath }.sorted()
+                .associateWith { project.moduleRegistry.getTaskInstance(it).declaration }
         } finally {
             project.printStream.flush()
             project.close()

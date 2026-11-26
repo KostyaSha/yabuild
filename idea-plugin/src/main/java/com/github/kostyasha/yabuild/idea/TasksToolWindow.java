@@ -88,6 +88,7 @@ public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
                 FileChooser.chooseFile(FileChooserDescriptorFactory.createSingleFolderDescriptor(),
                         project, this, initial, selected -> {
                             directory = selected.toNioPath();
+                            TaskGutterProvider.clear(project);
                             PropertiesComponent.getInstance(project).setValue("yabuild.root", directory.toString());
                             tasks.setListData(new String[0]);
                             showDirectory();
@@ -130,6 +131,7 @@ public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
             status.setText(loading ? "Loading tasks…" : "Running " + task);
             new Task.Backgroundable(project, title, true) {
                 private List<String> paths;
+                private List<BuildSession.Declaration> declarations;
                 private String failure;
 
                 @Override
@@ -137,6 +139,7 @@ public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
                     var session = new BuildSession(project, root, title, loading);
                     try {
                         paths = BuildProcess.run(root, task, workers, session, indicator, () -> disposed || project.isDisposed());
+                        if (loading) declarations = session.declarations;
                     } catch (ProcessCanceledException e) {
                         session.abort(null);
                         throw e;
@@ -154,6 +157,7 @@ public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
                     } else if (loading) {
                         String previous = tasks.getSelectedValue();
                         tasks.setListData(paths.toArray(String[]::new));
+                        TaskGutterProvider.publish(project, declarations, TaskPanel.this::execute);
                         if (previous != null) tasks.setSelectedValue(previous, true);
                         tasks.getEmptyText().setText("No tasks in this project");
                         status.setText(paths.size() + " tasks");
@@ -178,6 +182,7 @@ public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
         @Override
         public void dispose() {
             disposed = true;
+            TaskGutterProvider.clear(project);
         }
     }
 }

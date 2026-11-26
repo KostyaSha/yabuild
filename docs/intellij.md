@@ -8,6 +8,8 @@ Select a task and click **Run**, or double-click it. **Jobs** controls the maxim
 
 When a task fails, double-click its error in the **Build** tree to open the DSL file at the registration line. For a task registered through `include`, this opens the included script.
 
+After loading the task list, click ▶ in the editor gutter next to a Groovy or Kotlin task declaration to run it with the current **Jobs** setting. Included scripts also show these buttons. If one line registers several tasks, choose a task by its full path. Reload the task list after editing a script to refresh its buttons.
+
 ## Build the ZIP
 
 Run the Maven wrapper from the repository root. Set `idea.home` to the IDEA installation containing `lib/`, and `idea.javac` to a compiler that can read its platform classes. For example, on macOS:
@@ -26,7 +28,7 @@ Both `list -p ROOT` and `build -p ROOT [-j N] //module:task` accept `--events-fi
 | Record type | Fields | Meaning |
 | --- | --- | --- |
 | `protocol` | `version` | First record, currently `1` |
-| `tasks` | `paths` | Complete sorted list of runnable task paths, emitted after successful project loading |
+| `tasks` | `paths`, `declarations` | Sorted runnable task paths and a map from task path to known declaration (`file`, one-based `line`), emitted after successful project loading |
 | `progress` | `task`, `detail` | Create or update a task row, including during early input preparation |
 | `inputPrepared` | `task`, `field` | An input is ready |
 | `message` | `task`, `text`, optional `declaration` | Append output to the task, or to the build root when `task` is null. A task failure with a known declaration includes its DSL `file` (relative to the selected build root where possible) and one-based `line` inside `declaration`. |

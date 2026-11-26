@@ -1,6 +1,7 @@
 package com.github.kostyasha.yabuild.logging
 
 import com.fasterxml.jackson.databind.ObjectMapper
+import com.github.kostyasha.yabuild.dsl.TaskDeclaration
 import java.io.Writer
 
 /** One UTF-8 JSON record per line. Workers share one writer for the lifetime of a command. */
@@ -11,7 +12,14 @@ internal class BuildEventWriter(private val writer: Writer) : BuildLogger {
         write(mapOf("type" to "protocol", "version" to 1))
     }
 
-    fun tasks(paths: List<String>) = write(mapOf("type" to "tasks", "paths" to paths))
+    fun tasks(tasks: Map<String, TaskDeclaration?>) {
+        val declarations = tasks.mapNotNull { (path, source) -> location(source)?.let { path to it } }.toMap()
+        write(mapOf("type" to "tasks", "paths" to tasks.keys, "declarations" to declarations))
+    }
+
+    private fun location(source: TaskDeclaration?) = source?.line?.let {
+        mapOf("file" to source.file.invariantSeparatorsPath, "line" to it)
+    }
 
     override fun emit(event: BuildEvent) = write(when (event) {
         is BuildEvent.Progress -> mapOf("type" to "progress", "task" to event.task, "detail" to event.detail)
@@ -20,10 +28,7 @@ internal class BuildEventWriter(private val writer: Writer) : BuildLogger {
             put("type", "message")
             put("task", event.task)
             put("text", event.text)
-            val source = event.declaration
-            if (source?.line != null) {
-                put("declaration", mapOf("file" to source.file.invariantSeparatorsPath, "line" to source.line))
-            }
+            location(event.declaration)?.let { put("declaration", it) }
         }
         is BuildEvent.Finished -> mapOf("type" to "finished", "task" to event.task, "result" to event.result.name)
     })

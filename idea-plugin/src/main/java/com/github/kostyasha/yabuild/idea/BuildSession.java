@@ -21,6 +21,9 @@ import java.util.List;
 import java.util.Map;
 
 final class BuildSession {
+    record Declaration(String task, Path file, int line) {}
+
+    final List<Declaration> declarations = new ArrayList<>();
     private final BuildProgress<BuildProgressDescriptor> root;
     private final Path directory;
     private final Map<String, BuildProgress<?>> active = new HashMap<>();
@@ -50,7 +53,17 @@ final class BuildSession {
         switch (type) {
             case "tasks" -> {
                 paths = new ArrayList<>();
-                for (JsonElement item : record.getAsJsonArray("paths")) paths.add(item.getAsString());
+                JsonObject locations = record.getAsJsonObject("declarations");
+                declarations.clear();
+                for (JsonElement item : record.getAsJsonArray("paths")) {
+                    String name = item.getAsString();
+                    paths.add(name);
+                    if (locations != null && locations.has(name)) {
+                        var source = locations.getAsJsonObject(name);
+                        declarations.add(new Declaration(name, directory.resolve(source.get("file").getAsString()).normalize(),
+                                source.get("line").getAsInt()));
+                    }
+                }
             }
             case "message" -> {
                 var node = path == null ? root : task(path);
