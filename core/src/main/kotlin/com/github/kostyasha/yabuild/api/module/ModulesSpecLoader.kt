@@ -40,19 +40,17 @@ abstract class ModulesSpecLoader(protected open val project: Project) {
         return project.configurationLanguages.reader(path).module(path, module, this, cacheable, classLoader)
     }
 
-    protected open fun createAndLoadModule(modulePath: String): Module {
-        val module = Module(
-            TaskPathResolver.getChild(modulePath),
-            this.project, this.project.dir(modulePath)
-        )
-        module.setPath(modulePath)
-        this.project.moduleRegistry.register(TaskPathResolver.normalizeToAbsolutePath(modulePath), module)
+    protected open fun createAndLoadModule(modulePath: String): Module =
+        project.moduleRegistry.loadOnce(modulePath) { module ->
+            configureModule(module)
+        }
 
+    private fun configureModule(module: Module) {
         // Project may contribute plugins into module.
         // Apply ModulePlugin before because it will be used by tasks.
         this.project.pluginsApply(module)
 
-        val projectFile = this.project.dir(modulePath)
+        val projectFile = requireNotNull(module.moduleDir)
         val loadFile = project.configurationLanguages.find(projectFile, "yabuild_module")
         if (loadFile == null) {
             throw YABuildException("No module configuration in " + projectFile)
@@ -61,7 +59,6 @@ abstract class ModulesSpecLoader(protected open val project: Project) {
         loadToModule(loadFile, module)
 
         module.applyLocalModifications()
-        return module
     }
 
     /**
@@ -74,7 +71,7 @@ abstract class ModulesSpecLoader(protected open val project: Project) {
                 loadFile,
                 module,
                 this.project.isCacheable,
-                Thread.currentThread().getContextClassLoader()
+                module.realm
             )
         } catch (e: Throwable) {
             throw YABuildException("Failed to load '" + loadFile.getAbsoluteFile() + "'", e)

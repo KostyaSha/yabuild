@@ -1,5 +1,6 @@
 package com.github.kostyasha.yabuild.dsl.kts
 
+import com.github.kostyasha.yabuild.api.isolation.ClassLoadingPolicy
 import com.github.kostyasha.yabuild.api.AbstractTask
 import com.github.kostyasha.yabuild.api.TaskInstance
 import com.github.kostyasha.yabuild.api.module.Module
@@ -59,6 +60,10 @@ object YabuildDsl {
 }
 
 class ProjectDsl internal constructor(private val model: ProjectSpec) {
+    var isolation: ClassLoadingPolicy?
+        get() = model.isolation
+        set(value) { model.isolation = value }
+
     var debug: Boolean
         get() = model.getDebug() ?: true
         set(value) = model.setDebug(value)
@@ -73,6 +78,10 @@ class ModuleDsl internal constructor(
     private val modulesSpecLoader: ModulesSpecLoader,
     internal val scriptFile: File
 ) {
+    var isolation: ClassLoadingPolicy?
+        get() = moduleSpec.isolation
+        set(value) { moduleSpec.isolation = value }
+
     internal val moduleSpec = ModuleSpec(module, modulesSpecLoader)
 
     var description: String?
@@ -80,6 +89,8 @@ class ModuleDsl internal constructor(
         set(value) {
             moduleSpec.description = value
         }
+
+    val plugins get() = moduleSpec.plugins
 
     fun include(path: String) {
         moduleSpec.include(path)
@@ -119,6 +130,10 @@ class TaskDsl internal constructor(
     private val module: Module,
     private val taskSpec: TaskSpec
 ) {
+    var isolation: ClassLoadingPolicy?
+        get() = taskSpec.isolation
+        set(value) { taskSpec.isolation = value }
+
     var description: String?
         get() = taskSpec.description
         set(value) {

@@ -4,7 +4,7 @@ import com.github.kostyasha.yabuild.api.ChangeStatus;
 import com.github.kostyasha.yabuild.api.io.field.change.FieldChange;
 import com.github.kostyasha.yabuild.exceptions.YABuildException;
 
-// TODO implement
+/** Execution mode for the Java entry point compiled by JavaTask. */
 public enum IsolationMode implements FieldChange {
     ISOLATION_NONE("none"),
     ISOLATION_CLASSLOADER("classloader"),

@@ -2,6 +2,7 @@ package com.github.kostyasha.yabuild.api
 
 import com.github.kostyasha.yabuild.api.AbstractTask.TaskArgBuilder
 import com.github.kostyasha.yabuild.api.io.Product
+import com.github.kostyasha.yabuild.api.isolation.IsolationMode
 import com.github.kostyasha.yabuild.api.module.Module
 import com.github.kostyasha.yabuild.dsl.GroovySpec
 import com.github.kostyasha.yabuild.dsl.ScriptActions
@@ -19,6 +20,7 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.io.ObjectInputStream
 import java.io.ObjectOutputStream
+import java.io.ObjectStreamClass
 import java.io.PrintStream
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Modifier
@@ -40,6 +42,9 @@ import org.xml.sax.SAXException
  */
 @Extension
 abstract class AbstractTask : TaskParent {
+    internal var executionLoader: ClassLoader? = null
+    internal var isolationId: String = IsolationMode.NONE.id
+
     internal var declaration: TaskDeclaration? = null
     private var printStream: PrintStream? = null
 
@@ -293,7 +298,7 @@ abstract class AbstractTask : TaskParent {
     /** Save the successful execution's inputs, output and implementation snapshot.  */
     @Throws(IOException::class)
     open fun saveState() {
-        currentState = TaskState()
+        currentState = TaskState().also { it.isolationId = isolationId }
 
         val annotation = javaClass.getAnnotation<Task>(Task::class.java)
         if (annotation == null) {
@@ -352,7 +357,15 @@ abstract class AbstractTask : TaskParent {
         if (stateFile.exists()) {
             try {
                 FileInputStream(stateFile).use { f ->
-                    ObjectInputStream(f).use { o ->
+                    val loader = executionLoader ?: javaClass.classLoader
+                    val input = object : ObjectInputStream(f) {
+                        override fun resolveClass(desc: ObjectStreamClass): Class<*> = try {
+                            Class.forName(desc.name, false, loader)
+                        } catch (_: ClassNotFoundException) {
+                            super.resolveClass(desc)
+                        }
+                    }
+                    input.use { o ->
                         return o.readObject() as TaskState?
                     }
                 }

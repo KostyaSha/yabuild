@@ -24,7 +24,7 @@ public final class GroovyConfiguration implements ConfigurationLanguage {
         DelegatingScript script = null;
         if (cacheable) {
             try {
-                final GroovyClassLoader groovyClassLoader = new GroovyClassLoader(project.getClass().getClassLoader());
+                final GroovyClassLoader groovyClassLoader = new GroovyClassLoader(project.getBaseClassLoader());
                 groovyClassLoader.addClasspath("target/groovy");
                 final String modClass = ("mobile_fw.project.yabuild_project")
                         .replace("/", ".")
@@ -51,7 +51,7 @@ public final class GroovyConfiguration implements ConfigurationLanguage {
             cc.addCompilationCustomizers(importCustomizer);
 
             try {
-                script = GroovyScripts.parseScript(project.getScriptBytecode(), project.getClass().getClassLoader(), new Binding(), cc,
+                script = GroovyScripts.parseScript(project.getScriptBytecode(), project.getBaseClassLoader(), new Binding(), cc,
                         new GroovyCodeSource(projectPath, cc.getSourceEncoding()));
             } catch (IOException e) {
                 throw new YABuildException(e);

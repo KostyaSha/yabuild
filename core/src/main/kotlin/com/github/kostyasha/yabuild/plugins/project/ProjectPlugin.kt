@@ -8,6 +8,8 @@ import com.github.kostyasha.yabuild.api.module.Module
  * - notifications plugins.
  */
 abstract class ProjectPlugin(@JvmField protected val project: Project?) {
+    internal var executionLoader: ClassLoader = javaClass.classLoader
+
     // name of this service if it needs to be bind to DSL file, so user can access it.
     private var pluginName: String? = null
     open val name: String? get() = pluginName

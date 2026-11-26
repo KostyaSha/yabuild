@@ -1,5 +1,6 @@
 package com.github.kostyasha.yabuild.api
 
+import com.github.kostyasha.yabuild.api.isolation.withContextLoader
 import com.github.kostyasha.yabuild.api.module.Module
 import com.github.kostyasha.yabuild.dsl.ScriptActions
 import com.github.kostyasha.yabuild.dsl.TaskDeclaration
@@ -42,8 +43,14 @@ open class TaskInstance(open val module: Module?, open var taskClass: Class<out 
             // materialize task object
             checkNotNull(taskClass) { "Task " + taskName + " wasn't registered" }
 
-            val task = taskClass.getDeclaredConstructor().newInstance()
             val owner = checkNotNull(module) { "Can't create a real Task, because TaskInstance contains null module!" }
+            val policy = taskSpec?.isolation ?: owner.isolation ?: owner.project.isolation
+            val loader = owner.project.implementationLoader(policy, owner, taskClass.name, taskClass)
+            val task = withContextLoader(loader) {
+                loader.loadClass(taskClass.name).asSubclass(AbstractTask::class.java).getDeclaredConstructor().newInstance()
+            }
+            task.executionLoader = loader
+            task.isolationId = policy.id
             setTask(task)
             task.declaration = declaration
             task.taskName = taskName

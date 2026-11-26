@@ -8,6 +8,8 @@ import com.github.kostyasha.yabuild.api.io.IncrementalProductsProvider
 import com.github.kostyasha.yabuild.api.io.Product
 import com.github.kostyasha.yabuild.api.io.ProductsBuilder
 import com.github.kostyasha.yabuild.api.io.ProductsProvider
+import com.github.kostyasha.yabuild.api.isolation.ClassLoadingPolicy
+import com.github.kostyasha.yabuild.api.isolation.withContextLoader
 import com.github.kostyasha.yabuild.api.module.Module
 import com.github.kostyasha.yabuild.exceptions.YABuildException
 import java.util.ArrayList
@@ -23,6 +25,8 @@ import org.slf4j.LoggerFactory
  * - user input field values
  */
 open class TaskSpec(taskInstance: TaskInstance) : GroovySpec() {
+    var isolation: ClassLoadingPolicy? = null
+
     @JvmField
     protected val taskInstance: TaskInstance
     @JvmField
@@ -153,7 +157,7 @@ open class TaskSpec(taskInstance: TaskInstance) : GroovySpec() {
     open fun propertyMissing(name: String): Any {
         val modulePlugin = taskInstance.module!!.findModulePlugin(name)
         if (modulePlugin != null) {
-            val dslObject = modulePlugin.DSL
+            val dslObject = withContextLoader(modulePlugin.executionLoader) { modulePlugin.DSL }
             if (dslObject != null) {
                 return dslObject
             }

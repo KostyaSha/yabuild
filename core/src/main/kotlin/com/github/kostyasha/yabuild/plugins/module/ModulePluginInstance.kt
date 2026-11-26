@@ -1,6 +1,7 @@
 package com.github.kostyasha.yabuild.plugins.module
 
 import com.github.kostyasha.yabuild.api.module.Module
+import com.github.kostyasha.yabuild.api.isolation.withContextLoader
 import com.github.kostyasha.yabuild.dsl.ModulePluginSpec
 
 /**
@@ -35,7 +36,7 @@ abstract class ModulePluginInstance {
     }
 
     open val DSL: Any?
-        get() = this.modulePlugin!!.DSL
+        get() = modulePlugin?.let { withContextLoader(it.executionLoader) { it.DSL } }
 
     abstract val modulePlugin: ModulePlugin?
 

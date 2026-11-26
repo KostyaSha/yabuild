@@ -34,6 +34,10 @@ import com.github.kostyasha.yabuild.api.io.field.transform.StringProviderToStrin
 import com.github.kostyasha.yabuild.api.io.field.transform.StringToStringProviderTransform
 import com.github.kostyasha.yabuild.api.io.field.transform.StringToStringsProviderTransform
 import com.github.kostyasha.yabuild.api.io.field.transform.TaskInstanceToObjectTransform
+import com.github.kostyasha.yabuild.api.isolation.ClassLoadingPolicy
+import com.github.kostyasha.yabuild.api.isolation.ClassLoadingRequest
+import com.github.kostyasha.yabuild.api.isolation.IsolationMode
+import com.github.kostyasha.yabuild.api.isolation.withContextLoader
 import com.github.kostyasha.yabuild.api.module.Module
 import com.github.kostyasha.yabuild.api.module.ModuleRegistry
 import com.github.kostyasha.yabuild.build.BuildPlan
@@ -43,6 +47,7 @@ import com.github.kostyasha.yabuild.build.SequentialBuildPlanExecutor
 import com.github.kostyasha.yabuild.dsl.ConfigurationLanguages
 import com.github.kostyasha.yabuild.dsl.ProjectSpec
 import com.github.kostyasha.yabuild.dsl.ScriptBytecode
+import com.github.kostyasha.yabuild.dsl.Task
 import com.github.kostyasha.yabuild.exceptions.YABuildException
 import com.github.kostyasha.yabuild.graph.GraphTaskEdge
 import com.github.kostyasha.yabuild.graph.GraphTaskNode
@@ -59,6 +64,8 @@ import java.io.IOException
 import java.io.OutputStreamWriter
 import java.io.PrintStream
 import java.lang.reflect.InvocationTargetException
+import java.net.URL
+import java.net.URLClassLoader
 import java.nio.charset.StandardCharsets
 import java.util.ArrayList
 import java.util.Arrays
@@ -87,7 +94,48 @@ open class Project @JvmOverloads constructor(
             System.out, StandardCharsets.UTF_8
         ), false
     )
-) {
+) : AutoCloseable {
+    val baseClassLoader: ClassLoader = Thread.currentThread().contextClassLoader ?: Project::class.java.classLoader
+    internal var configuredIsolation: ClassLoadingPolicy? = null
+        private set
+    var isolation: ClassLoadingPolicy
+        get() = configuredIsolation ?: IsolationMode.NONE
+        set(value) { configuredIsolation = value }
+    private val ownedLoaders = mutableListOf<URLClassLoader>()
+
+    @Synchronized
+    internal fun ownLoader(loader: URLClassLoader): ClassLoader {
+        ownedLoaders.add(loader)
+        return loader
+    }
+
+    @Synchronized
+    override fun close() {
+        try {
+            ownedLoaders.asReversed().forEach { it.close() }
+        } finally {
+            classWorld.close()
+        }
+    }
+
+    /** Resolve a registered class or an entry point supplied by a module build. */
+    @JvmOverloads
+    fun implementationLoader(
+        policy: ClassLoadingPolicy, module: Module?, name: String,
+        type: Class<*>? = null, urls: List<URL> = emptyList()
+    ): ClassLoader {
+        val parent = type?.classLoader ?: module?.realm ?: baseClassLoader
+        if (policy === IsolationMode.NONE && urls.isEmpty()) return parent
+        val classpath = buildList {
+            addAll(urls)
+            type?.protectionDomain?.codeSource?.location?.let(::add)
+            if (parent is URLClassLoader && parent !== baseClassLoader) addAll(parent.urLs)
+        }.distinct()
+        val sharedTypes = type?.getAnnotation(Task::class.java)?.sharedTypes.orEmpty().map { it.java.name }.toSet()
+        val inMemory = type != null && type.protectionDomain?.codeSource?.location == null
+        return policy.loader(ClassLoadingRequest(this, module, name, parent, classpath, urls, sharedTypes, inMemory))
+    }
+
     open val classWorld: ClassWorld = ClassWorld()
 
     open val printStream: PrintStream = logStream(buildLogger, null)
@@ -198,25 +246,21 @@ open class Project @JvmOverloads constructor(
 
     @Throws(YABuildException::class)
     open fun registerNamedService(name: String?, serviceClass: Class<out ProjectPlugin>) {
-        try {
-            val projectPlugin = serviceClass.getConstructor(Project::class.java)
-                .newInstance(this)
+        registerNamedService(name, serviceClass, isolation)
+    }
 
-            if (name != null) {
-                projectPlugin.setName(name)
-                //            final ProjectService projectService = serviceClass.getConstructor(String.class, Project.class)
-//                    .newInstance(name, this);
-//            namedServices.put(name, projectService);
+    open fun registerNamedService(name: String?, serviceClass: Class<out ProjectPlugin>, policy: ClassLoadingPolicy) {
+        val loader = implementationLoader(policy, null, serviceClass.name, serviceClass)
+        withContextLoader(loader) {
+            try {
+                val type = loader.loadClass(serviceClass.name).asSubclass(ProjectPlugin::class.java)
+                val plugin = type.getConstructor(Project::class.java).newInstance(this)
+                plugin.executionLoader = loader
+                if (name != null) plugin.setName(name)
+                plugins.add(plugin)
+            } catch (e: ReflectiveOperationException) {
+                throw YABuildException("Cannot create project plugin ${serviceClass.name}", e)
             }
-            plugins.add(projectPlugin)
-        } catch (e: InstantiationException) {
-            throw YABuildException(e)
-        } catch (e: IllegalAccessException) {
-            throw YABuildException(e)
-        } catch (e: NoSuchMethodException) {
-            throw YABuildException(e)
-        } catch (e: InvocationTargetException) {
-            throw YABuildException(e)
         }
     }
 
@@ -224,7 +268,7 @@ open class Project @JvmOverloads constructor(
      * Project plugins can add things to Modules.
      */
     open fun pluginsApply(module: Module?) {
-        plugins.forEach(Consumer { ps: ProjectPlugin? -> ps!!.apply(module) })
+        plugins.forEach { plugin -> withContextLoader(plugin.executionLoader) { plugin.apply(module) } }
     }
 
     open fun startAllTasks(): BuildPlan {
@@ -323,10 +367,13 @@ open class Project @JvmOverloads constructor(
             this.isDebug = projectSpec.getDebug()!!
         }
 
+        projectSpec.isolation?.let { isolation = it }
         for (entry in projectSpec.serviceEntries) {
             val clazz = entry.clazz
             val named = entry.named
-            registerNamedService(named, requireNotNull(clazz))
+            val policy = entry.isolation
+            if (policy == null) registerNamedService(named, requireNotNull(clazz))
+            else registerNamedService(named, requireNotNull(clazz), policy)
         }
 
         if (configurationLanguages.find(projectDir, "yabuild_module") != null) {

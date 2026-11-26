@@ -7,6 +7,7 @@ import java.util.HashMap
 import java.util.function.Consumer
 
 open class TaskState : Serializable {
+    var isolationId: String? = null
     private var taskVersion: Int? = null
     open var implementationClasses: MutableMap<String, String>? = null
     open var implementationStrategy: String? = null

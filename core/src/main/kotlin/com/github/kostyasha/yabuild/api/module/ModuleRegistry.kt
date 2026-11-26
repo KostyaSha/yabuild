@@ -7,6 +7,7 @@ import com.github.kostyasha.yabuild.api.action.ModifyAction
 import com.github.kostyasha.yabuild.exceptions.YABuildException
 import com.github.kostyasha.yabuild.utils.TaskPathResolver
 import java.util.ArrayList
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.function.Consumer
 
@@ -41,16 +42,53 @@ open class ModuleRegistry(project: Project) {
 
     @Synchronized
     open fun getOrCreateModule(moduleFullPath: String): Module {
-        var module = allModules.get(moduleFullPath)
-        if (module == null) {
-            val moduleName = TaskPathResolver.normalizeToAbsolutePath(moduleFullPath)
-            module = Module(moduleName, project, project.file(moduleFullPath))
-            //            module.setName(moduleName);
-            module.setPath(moduleFullPath)
-            allModules.put(moduleFullPath, module)
+        val path = TaskPathResolver.normalizeToAbsolutePath(moduleFullPath)
+        return allModules.getOrPut(path) {
+            val relative = path.removePrefix("//")
+            Module(TaskPathResolver.getChild(relative), project, project.dir(relative)).also { it.setPath(path) }
         }
+    }
 
-        return module
+    // A module that builds a plugin can also be included normally or requested by several consumers.
+    private val configured = mutableMapOf<String, CompletableFuture<Module>>()
+    private val owners = mutableMapOf<String, Thread>()
+    private val waitingFor = mutableMapOf<Thread, String>()
+
+    internal fun loadOnce(path: String, configure: (Module) -> Unit): Module {
+        val key = TaskPathResolver.normalizeToAbsolutePath(path)
+        val thread = Thread.currentThread()
+        val future: CompletableFuture<Module>
+        val owner: Boolean
+        synchronized(this) {
+            owner = key !in configured
+            future = configured.getOrPut(key) { CompletableFuture() }
+            if (owner) {
+                owners[key] = thread
+            } else {
+                var dependency = owners[key]
+                while (dependency != null) {
+                    check(dependency !== thread) { "Circular module plugin dependency while loading $key" }
+                    dependency = owners[waitingFor[dependency]]
+                }
+                waitingFor[thread] = key
+            }
+        }
+        try {
+            if (owner) {
+                val module = getOrCreateModule(key)
+                configure(module)
+                future.complete(module)
+                return module
+            }
+            return future.join()
+        } catch (failure: Throwable) {
+            if (owner) future.completeExceptionally(failure)
+            throw failure
+        } finally {
+            synchronized(this) {
+                if (owner) owners.remove(key) else waitingFor.remove(thread)
+            }
+        }
     }
 
     @Throws(YABuildException::class)

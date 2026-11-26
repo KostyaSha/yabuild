@@ -27,7 +27,9 @@ annotation class Task(
      */
     val version: Int = AUTO_VERSION,
     /** Implementation fingerprints to compute when [.version] is automatic.  */
-    val strategy: KClass<out TaskVersionStrategy> = ImplementationClasses::class
+    val strategy: KClass<out TaskVersionStrategy> = ImplementationClasses::class,
+    /** Additional input or output types whose class identity is shared with the build script. */
+    val sharedTypes: Array<KClass<*>> = []
 ) {
     companion object {
         /** Derive the implementation version from the task class and its helper classes.  */

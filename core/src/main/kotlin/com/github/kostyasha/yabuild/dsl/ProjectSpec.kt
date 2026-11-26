@@ -1,11 +1,14 @@
 package com.github.kostyasha.yabuild.dsl
 
+import com.github.kostyasha.yabuild.api.isolation.ClassLoadingPolicy
 import com.github.kostyasha.yabuild.utils.TaskPathResolver
 import java.util.ArrayList
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
 open class ProjectSpec : GroovySpec() {
+    var isolation: ClassLoadingPolicy? = null
+
     open val includeModules: MutableList<String> = ArrayList()
 
     open val serviceEntries: MutableList<ServiceEntry> = ArrayList()

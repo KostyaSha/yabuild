@@ -1,5 +1,6 @@
 package com.github.kostyasha.yabuild.dsl
 
+import com.github.kostyasha.yabuild.api.isolation.ClassLoadingPolicy
 import com.github.kostyasha.yabuild.api.module.Module
 import com.github.kostyasha.yabuild.api.module.ModulesSpecLoader
 import org.slf4j.Logger
@@ -10,6 +11,10 @@ import org.slf4j.LoggerFactory
  * Doesn't know about path and other things that will be in ModuleDescriptor.
  */
 open class ModuleSpec(private val module: Module, private val modulesSpecLoader: ModulesSpecLoader) : GroovySpec() {
+    var isolation: ClassLoadingPolicy?
+        get() = module.isolation
+        set(value) { module.isolation = value }
+
 
     /**
      * Returns 'tasks' object where you can register new task or reference existing.

@@ -1,5 +1,6 @@
 package com.github.kostyasha.yabuild.dsl
 
+import com.github.kostyasha.yabuild.api.isolation.ClassLoadingPolicy
 import com.github.kostyasha.yabuild.plugins.project.ProjectPlugin
 
 /**
@@ -7,6 +8,8 @@ import com.github.kostyasha.yabuild.plugins.project.ProjectPlugin
  * If it has name, then name is exposed as variable into project.
  */
 open class ServiceEntry {
+    var isolation: ClassLoadingPolicy? = null
+
     private var pluginClass: Class<out ProjectPlugin>? = null
     open val clazz: Class<out ProjectPlugin>? get() = pluginClass
 

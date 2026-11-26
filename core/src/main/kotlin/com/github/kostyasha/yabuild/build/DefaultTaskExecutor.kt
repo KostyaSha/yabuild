@@ -6,6 +6,8 @@ import com.github.kostyasha.yabuild.api.TaskResult
 import com.github.kostyasha.yabuild.api.TaskState
 import com.github.kostyasha.yabuild.api.TaskVersionStrategy
 import com.github.kostyasha.yabuild.api.io.field.FieldsProcessor
+import com.github.kostyasha.yabuild.api.isolation.IsolationMode
+import com.github.kostyasha.yabuild.api.isolation.withContextLoader
 import com.github.kostyasha.yabuild.dsl.Task
 import com.github.kostyasha.yabuild.exceptions.TaskFailure
 import com.github.kostyasha.yabuild.exceptions.YABuildException
@@ -39,7 +41,9 @@ open class DefaultTaskExecutor(fieldsProcessor: FieldsProcessor) : TaskExecutor(
     }
 
     @Throws(TaskFailure::class, InterruptedException::class)
-    override fun execTask(task: AbstractTask) {
+    override fun execTask(task: AbstractTask) = withContextLoader(task.executionLoader) { execute(task) }
+
+    private fun execute(task: AbstractTask) {
         val output = task.getModule().project.buildLogger
         var path = task.getFullPath()
         val fieldsInitializer = task.getModule().project.fieldsInitializer
@@ -111,6 +115,11 @@ open class DefaultTaskExecutor(fieldsProcessor: FieldsProcessor) : TaskExecutor(
                     }
                 }
                 if (changed && changeStatus.level > ChangeStatus.CHANGED.level) changeStatus = ChangeStatus.CHANGED
+            }
+
+            if (previousState != null && (previousState.isolationId ?: IsolationMode.NONE.id) != task.isolationId) {
+                if (changeStatus.level > ChangeStatus.CHANGED.level) changeStatus = ChangeStatus.CHANGED
+                reasons?.add("Task classloading policy changed to ${task.isolationId}.")
             }
 
             if (task.isAlwaysRun) {

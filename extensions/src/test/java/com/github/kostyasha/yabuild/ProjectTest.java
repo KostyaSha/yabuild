@@ -1,6 +1,9 @@
 package com.github.kostyasha.yabuild;
 
 import com.github.kostyasha.yabuild.api.io.StringProvider;
+import com.github.kostyasha.yabuild.tasks.java.IsolationMode;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import com.github.kostyasha.yabuild.tasks.maven.MavenRepo;
 import com.github.kostyasha.yabuild.tasks.maven.MavenRepoTask;
 import com.sun.net.httpserver.HttpServer;
@@ -141,6 +144,36 @@ public class ProjectTest {
                     .allResults(TaskResult.SUCCESS);
         }
 
+        @ParameterizedTest
+        @EnumSource(IsolationMode.class)
+        void javaEntryPointHonorsMode(IsolationMode mode) throws IOException {
+            Files.writeString(tempDir.resolve("yabuild_module.groovy"), """
+                    import com.github.kostyasha.yabuild.tasks.java.JavaTask
+                    import com.github.kostyasha.yabuild.tasks.java.IsolationMode
+                    tasks.register("run", JavaTask) {
+                        isolation = com.github.kostyasha.yabuild.api.isolation.IsolationMode.CLASSLOADER
+                        isolationMode = IsolationMode.%s
+                        taskClass = "Entry"
+                        sources = productsBuilder().includeDir("src")
+                    }
+                    """.formatted(mode.name()));
+            Path source = Files.createDirectories(tempDir.resolve("src")).resolve("Entry.java");
+            Files.writeString(source, """
+                    public class Entry implements Runnable {
+                        public void run() {
+                            if ((ProcessHandle.current().pid() != %dL) != %s)
+                                throw new AssertionError("Unexpected process");
+                            if (getClass().getClassLoader() != Thread.currentThread().getContextClassLoader())
+                                throw new AssertionError("Unexpected context loader");
+                        }
+                    }
+                    """.formatted(ProcessHandle.current().pid(), mode == IsolationMode.ISOLATION_FORK));
+            try (var project = new Project(tempDir.toFile())) {
+                project.loadProject();
+                assertThat(project.startTask("//:run").getResult()).isEqualTo(TaskResult.SUCCESS);
+            }
+        }
+
         private BuildPlan buildWithLocalRepository(String fixture, String repositoryTask, String target) throws IOException {
             Project project = new Project(prepareProject(fixture));
             project.loadProject();
@@ -191,6 +224,10 @@ public class ProjectTest {
         final Project project = new Project(prepareProject("kotlin_dsl"));
         project.loadProject();
         assertThat(project.isDebug()).isFalse();
+        assertThat(project.getModuleRegistry().getTask("//:first").getClass())
+                .isSameAs(com.github.kostyasha.yabuild.tasks.EmptyTask.class);
+        assertThat(project.getModuleRegistry().getTask("//:second").getClass())
+                .isNotSameAs(project.getModuleRegistry().getTaskInstance("//:second").getTaskClass());
         final BuildPlan buildPlan = project.startTask("//:second");
 
         assertThat(buildPlan.getResult())

@@ -7,6 +7,7 @@ import com.github.kostyasha.yabuild.api.module.Module
 import com.github.kostyasha.yabuild.api.module.ModuleRegistry
 import com.github.kostyasha.yabuild.dsl.ScriptActions
 import com.github.kostyasha.yabuild.dsl.Task
+import com.github.kostyasha.yabuild.api.isolation.ClassLoadingPolicy
 import com.github.kostyasha.yabuild.dsl.TaskDeclaration
 import com.github.kostyasha.yabuild.dsl.TaskSpec
 import com.github.kostyasha.yabuild.plugins.module.TasksModulePlugin.TasksDSL
@@ -293,6 +294,9 @@ open class TasksModulePlugin(name: String?, module: Module, moduleRegistry: Modu
             }
             if (properties != null) {
                 taskSpec.getOtherProperties().putAll(properties)
+                if ("isolation" in properties) {
+                    taskSpec.isolation = taskSpec.getOtherProperties().remove("isolation") as ClassLoadingPolicy?
+                }
             }
             if (description != null) {
                 taskSpec.description = description

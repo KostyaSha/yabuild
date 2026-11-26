@@ -14,6 +14,8 @@ open class ModulePlugin(
     @JvmField
     protected val module: Module?
 ) {
+    internal var executionLoader: ClassLoader = javaClass.classLoader
+
     open val DSL: Any?
         /**
          * Plugin may or not return an DSL object.

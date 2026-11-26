@@ -29,6 +29,7 @@ There are a few fundamental things:
 - Enhance the readability of the build with clear method names and object builders. That also should to have javadocs.
 - Build process debugging as a regular java project (in comparison to gradle with hundreds of calls in a stacktrace).
 - Independent tasks can run in parallel.
+- Tasks and plugins support configurable [class loader isolation](docs/classloading.md) in both DSLs.
 
 ## Known limitations
 - code completion with `.gdsl`, but it has limitations.
@@ -38,8 +39,7 @@ There are a few fundamental things:
 - Ability extend DSL space with custom plugins i.e. `Configuration` access to yaml files (like `ext` in gradle). Right now `tasks` is an object in a module.
 
 ## WIP
-- Classloading isolation for plugins
-- Contribute project created Tasks in runtime and classloading isolation
+- Contribute project-created tasks at runtime.
 
 ## TODO
 - During groovy AST transformation store line number for future error reporting and ide integration (jump to task defition).

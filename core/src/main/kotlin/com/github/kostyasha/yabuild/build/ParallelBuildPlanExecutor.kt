@@ -1,13 +1,14 @@
 package com.github.kostyasha.yabuild.build
 
 import com.github.kostyasha.yabuild.api.TaskResult
+import com.github.kostyasha.yabuild.api.isolation.withContextLoader
 import com.github.kostyasha.yabuild.logging.BuildEvent
-import org.slf4j.LoggerFactory
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import org.slf4j.LoggerFactory
 
 class ParallelBuildPlanExecutor(taskExecutor: TaskExecutor, private val jobs: Int) : BuildPlanExecutor(taskExecutor) {
     init {
@@ -54,7 +55,7 @@ class ParallelBuildPlanExecutor(taskExecutor: TaskExecutor, private val jobs: In
                 after(producers).thenRunAsync({
                     try {
                         task.progress("Preparing input '${input.fieldName}'")
-                        input.bind.run()
+                        withContextLoader(task.executionLoader) { input.bind.run() }
                         task.getModule().project.buildLogger.emit(BuildEvent.InputPrepared(task.getFullPath(), input.fieldName))
                     } catch (e: Throwable) {
                         task.setResult(TaskResult.FAIL)

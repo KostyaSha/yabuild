@@ -87,6 +87,7 @@ open class BuildCmd : Callable<Int> {
                         throw e
                     } finally {
                         project.printStream.flush()
+                        project.close()
                     }
                     return CommandLine.ExitCode.SOFTWARE
                 }

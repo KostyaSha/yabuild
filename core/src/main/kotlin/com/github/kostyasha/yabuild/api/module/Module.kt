@@ -9,6 +9,7 @@ import com.github.kostyasha.yabuild.api.TaskResult
 import com.github.kostyasha.yabuild.api.action.ModifyAction
 import com.github.kostyasha.yabuild.api.io.Product
 import com.github.kostyasha.yabuild.api.io.ProductsProvider
+import com.github.kostyasha.yabuild.api.isolation.ClassLoadingPolicy
 import com.github.kostyasha.yabuild.dsl.ModuleSpec
 import com.github.kostyasha.yabuild.exceptions.YABuildException
 import com.github.kostyasha.yabuild.plugins.module.ModulePlugin
@@ -17,14 +18,11 @@ import com.github.kostyasha.yabuild.plugins.module.TasksModulePlugin
 import com.github.kostyasha.yabuild.utils.TaskPathResolver
 import java.io.File
 import java.io.PrintStream
-import java.net.MalformedURLException
 import java.net.URL
 import java.util.ArrayList
 import java.util.HashMap
-import java.util.HashSet
 import java.util.function.Consumer
 import org.codehaus.plexus.classworlds.realm.ClassRealm
-import org.codehaus.plexus.classworlds.realm.DuplicateRealmException
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
@@ -39,6 +37,8 @@ open class Module(
     private var name: String?, // project which module belong to.
     open val project: Project, open val moduleDir: File?
 ) : TaskParent {
+    var isolation: ClassLoadingPolicy? = null
+
     // contains initialised plugins
     open val plugins: MutableList<ModulePluginInstance> = ArrayList()
 
@@ -59,10 +59,8 @@ open class Module(
     private var modulePath: String? = null
 
     // may be created but not filled with data
-    open val realm: ClassRealm = try {
-        project.classWorld.newRealm(name, Thread.currentThread().contextClassLoader)
-    } catch (e: DuplicateRealmException) {
-        throw YABuildException(e)
+    open val realm: ClassRealm by lazy {
+        project.classWorld.newRealm("module:" + TaskPathResolver.normalizeToAbsolutePath(modulePath ?: name.orEmpty()), project.baseClassLoader)
     }
 
     private val printStream = IndentPrintStream(project.printStream, LOG_INDENT)
@@ -81,50 +79,44 @@ open class Module(
      * @return DSL object.
      */
     open fun initPlugin(args: MutableMap<String, Any?>): Any? {
-        val id = args.get("name") as String?
+        val policy = args["isolation"] as ClassLoadingPolicy?
         val taskName = args.get("task") as String?
         val modulePath = args.get("module") as String?
         val pluginId = args.get("pluginId")
         val pluginClass = args.get("pluginClass")
         val bindAs = args.get("bindAs") as String?
 
-        val pluginInstance: ModulePluginInstance?
+        val pluginInstance: ClassModulePluginInstance
 
         if (modulePath != null) {
-            logln("Loading module for plugin: ", modulePath)
-            this.project.moduleRegistry.loadFromPaths(mutableListOf<String>(modulePath))
-            logln("Building plugin module task: ", taskName)
-            val module = this.project.moduleRegistry.getOrCreateModule("//" + modulePath)
-            this.project.mGraph.fillModules(java.util.Map.of<String, Module>("//" + modulePath, module))
-            val buildPlan = this.project.executeTask("//" + modulePath + ":" + taskName)
-            val result = checkNotNull(buildPlan.lastTask.getResult())
-            if (result.getOrdinal() < TaskResult.SUCCESS.getOrdinal()) {
-                throw YABuildException("Failed to build plugin module task")
+            val producerPath = TaskPathResolver.normalizeToAbsolutePath(modulePath)
+            val entry = requireNotNull(pluginId as String?) { "Missing pluginId for $producerPath" }
+            val target = producerPath + ":" + requireNotNull(taskName) { "Missing plugin task for $producerPath" }
+            AllModulesSpecLoader(project).loadModuleSpecsForTask(producerPath)
+            val producer = project.moduleRegistry.getOrCreateModule(producerPath)
+            val output = synchronized(project.mGraph) {
+                project.mGraph.fillModules(mutableMapOf(producerPath to producer))
+                val plan = project.executeTask(target)
+                if (plan.result == TaskResult.FAIL) throw YABuildException("Failed to build plugin task $target")
+                plan.lastTask.output
             }
-            val output = buildPlan.lastTask.output
-            val urls: MutableSet<URL> = HashSet()
-            // todo migrate from URL
-            try {
-                if (output is ProductsProvider) {
-                    for (p in output.get()) {
-                        urls.add(p.srcFile.toURI().toURL())
-                    }
-                } else if (output is Product) {
-                    urls.add(output.srcFile.toURI().toURL())
-                }
-            } catch (e: MalformedURLException) {
-                throw YABuildException(e)
+            val products = when (output) {
+                is ProductsProvider -> output.get()
+                is Product -> listOf(output)
+                else -> throw YABuildException("Plugin task $target must return Product or ProductsProvider")
             }
-            pluginInstance = ClassModulePluginInstance(bindAs, pluginId as String?, urls, this)
+            val urls = products.mapTo(linkedSetOf()) { it.srcFile.toURI().toURL() }
+            pluginInstance = ClassModulePluginInstance(bindAs, entry, urls, this)
         } else if (pluginClass != null) {
             pluginInstance = ClassModulePluginInstance(bindAs, pluginClass as Class<*>, mutableSetOf<URL>(), this)
         } else {
             throw YABuildException("No plugin specified")
         }
 
+        pluginInstance.isolation = policy
+        val dsl = pluginInstance.DSL
         addPluginInstance(pluginInstance)
-
-        return pluginInstance.DSL
+        return dsl
     }
 
     open fun findModulePlugin(name: String): ModulePlugin? {

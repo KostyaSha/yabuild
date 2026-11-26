@@ -23,7 +23,7 @@ object ExtensionFinder {
         val classes = HashSet<Class<out T>>()
         val fullName = PREFIX + cl.getName()
         try {
-            val configs = ClassLoader.getSystemResources(fullName)
+            val configs = classLoader.getResources(fullName)
             while (configs.hasMoreElements()) {
                 val url = configs.nextElement()
                 for (clName in parse(url)) {
