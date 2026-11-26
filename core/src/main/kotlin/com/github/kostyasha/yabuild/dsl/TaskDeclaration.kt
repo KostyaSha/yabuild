@@ -1,0 +1,40 @@
+package com.github.kostyasha.yabuild.dsl
+
+import java.io.File
+
+/** Location of the registration call in a configuration file. */
+data class TaskDeclaration(val file: File, val line: Int?) {
+    override fun toString(): String =
+        if (line == null) file.invariantSeparatorsPath else "${file.invariantSeparatorsPath}:$line"
+
+    companion object {
+        private data class Script(val file: File, val type: Class<*>)
+        private val current = ThreadLocal<Script>()
+        private val frames = StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE)
+
+        /** An include temporarily replaces the declaring script on the module-loading thread. */
+        @JvmStatic
+        fun inScript(file: File, scriptClass: Class<*>, body: Runnable) {
+            val previous = current.get()
+            current.set(Script(file, scriptClass))
+            try {
+                body.run()
+            } finally {
+                if (previous == null) current.remove() else current.set(previous)
+            }
+        }
+
+        internal fun capture(projectDir: File): TaskDeclaration? {
+            val script = current.get() ?: return null
+            val nestedPrefix = script.type.name + "$"
+            val line = frames.walk { stack ->
+                stack.filter { frame ->
+                    frame.declaringClass == script.type ||
+                        (frame.className.startsWith(nestedPrefix) && frame.declaringClass.classLoader == script.type.classLoader)
+                }.map { it.lineNumber }.filter { it > 0 }.findFirst().orElse(null)
+            }
+            val file = script.file.absoluteFile.normalize().relativeToOrSelf(projectDir.absoluteFile.normalize())
+            return TaskDeclaration(file, line)
+        }
+    }
+}

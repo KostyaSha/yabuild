@@ -9,7 +9,6 @@ import groovy.lang.*;
 import groovy.util.DelegatingScript;
 import org.codehaus.groovy.control.CompilerConfiguration;
 import org.codehaus.groovy.control.customizers.ImportCustomizer;
-import org.codehaus.groovy.control.customizers.SecureASTCustomizer;
 import org.codehaus.groovy.runtime.InvokerHelper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -104,10 +103,6 @@ public final class GroovyConfiguration implements ConfigurationLanguage {
             project.preimportedTasks.forEach(cl -> importCustomizer.addImports(cl.getName()));
             cc.addCompilationCustomizers(importCustomizer);
 
-            final SecureASTCustomizer secureASTCustomizer = new SecureASTCustomizer();
-            secureASTCustomizer.addExpressionCheckers(new TasksLineNumberRemember(module.lineMapping));
-            cc.addCompilationCustomizers(secureASTCustomizer);
-
             try {
                 final GroovyCodeSource codeSource = new GroovyCodeSource(path, "UTF-8");
 
@@ -119,7 +114,7 @@ public final class GroovyConfiguration implements ConfigurationLanguage {
 
         final ModuleSpec moduleSpec = new ModuleSpec(module, loader);
         script.setDelegate(moduleSpec);
-        script.run();
+        TaskDeclaration.inScript(path, script.getClass(), script::run);
 
         log.debug("Parsed Module: {}", moduleSpec);
         return moduleSpec;

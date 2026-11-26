@@ -7,6 +7,7 @@ import com.github.kostyasha.yabuild.api.module.Module
 import com.github.kostyasha.yabuild.api.module.ModuleRegistry
 import com.github.kostyasha.yabuild.dsl.ScriptActions
 import com.github.kostyasha.yabuild.dsl.Task
+import com.github.kostyasha.yabuild.dsl.TaskDeclaration
 import com.github.kostyasha.yabuild.dsl.TaskSpec
 import com.github.kostyasha.yabuild.plugins.module.TasksModulePlugin.TasksDSL
 import com.github.kostyasha.yabuild.tasks.ProductsScriptedTask
@@ -274,6 +275,8 @@ open class TasksModulePlugin(name: String?, module: Module, moduleRegistry: Modu
                 ti.taskClass = taskClass
             }
 
+            ti.declaration = TaskDeclaration.capture(module.project.projectDir)
+            ti.declaration?.line?.let { module.lineMapping[taskName] = it }
             val annotation = taskClass.getAnnotation<Task>(Task::class.java)
             val specClass: Class<out TaskSpec> = annotation.value.java
             val taskSpec: TaskSpec?

@@ -1,5 +1,6 @@
 package com.github.kostyasha.yabuild.logging
 
+import com.github.kostyasha.yabuild.api.TaskResult
 import java.io.Writer
 
 enum class ConsoleMode {
@@ -30,11 +31,7 @@ class ConsoleBuildLogger @JvmOverloads constructor(
     override fun emit(event: BuildEvent) {
         if (interactive) clearRows()
         val line = when (event) {
-            is BuildEvent.Progress -> {
-                val progress = "> Executing ${clean(event.task)} ${clean(event.detail)}".replace('\n', ' ')
-                if (interactive) active[event.task] = progress
-                progress
-            }
+            is BuildEvent.Progress -> "> Executing ${clean(event.task)} ${clean(event.detail)}".replace('\n', ' ')
             is BuildEvent.InputPrepared -> {
                 active.remove(event.task)
                 "[${clean(event.task)}] Prepared input '${clean(event.field)}'"
@@ -48,9 +45,25 @@ class ConsoleBuildLogger @JvmOverloads constructor(
             }
         }
         file?.apply { write(line + "\n"); flush() }
-        if (!interactive || event !is BuildEvent.Progress) console.write(line + "\n")
+        val rendered = if (interactive) colorLine(event, line) else line
+        if (interactive && event is BuildEvent.Progress) active[event.task] = rendered
+        else console.write(rendered + "\n")
         if (interactive) drawRows()
         console.flush()
+    }
+
+    private fun colorLine(event: BuildEvent, line: String): String {
+        val color = when (event) {
+            is BuildEvent.Progress -> CYAN
+            is BuildEvent.Finished -> when (event.result) {
+                TaskResult.FAIL -> RED
+                TaskResult.SUCCESS -> GREEN
+                TaskResult.UPTODATE -> CYAN
+            }
+            is BuildEvent.Message -> if (event.isError) RED else return line
+            is BuildEvent.InputPrepared -> return line
+        }
+        return "$color$line$RESET"
     }
 
     private fun clearRows() {
@@ -81,6 +94,10 @@ class ConsoleBuildLogger @JvmOverloads constructor(
         controls.replace(text.replace("\r\n", "\n").replace('\r', '\n'), "")
 
     private companion object {
+        const val RED = "\u001b[31m"
+        const val GREEN = "\u001b[32m"
+        const val CYAN = "\u001b[36m"
+        const val RESET = "\u001b[0m"
         val controls = Regex("""\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-?]*[ -/]*[@-~]|[\x00-\x08\x0b-\x1f\x7f]""")
     }
 }

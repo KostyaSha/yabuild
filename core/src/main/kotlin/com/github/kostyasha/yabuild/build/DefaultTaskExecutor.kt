@@ -44,12 +44,9 @@ open class DefaultTaskExecutor(fieldsProcessor: FieldsProcessor) : TaskExecutor(
         var path = task.getFullPath()
         val fieldsInitializer = task.getModule().project.fieldsInitializer
 
-        val annotation = task.javaClass.getAnnotation<Task>(Task::class.java)
-        if (annotation == null) {
-            throw YABuildException("Task annotation annotation not found")
-        }
-
         try {
+            val annotation = task.javaClass.getAnnotation(Task::class.java)
+                ?: throw YABuildException("Task annotation annotation not found")
             // Only before task execution when all dependencies are built.
             if (!task.isInTask) task.progress("Checking inputs")
             fieldsInitializer.initializeFields(task)
@@ -152,7 +149,7 @@ open class DefaultTaskExecutor(fieldsProcessor: FieldsProcessor) : TaskExecutor(
         } catch (t: Throwable) {
             task.setResult(TaskResult.FAIL)
             task.deleteState()
-            output.emit(BuildEvent.Message(path, "Failed: " + t))
+            output.emit(task.failureMessage(t))
             log.error("Failed build", t)
             throw TaskFailure(t)
         } finally {

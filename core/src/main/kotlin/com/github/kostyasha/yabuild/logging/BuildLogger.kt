@@ -8,7 +8,7 @@ import java.io.PrintStream
 sealed interface BuildEvent {
     data class Progress(val task: String, val detail: String) : BuildEvent
     data class InputPrepared(val task: String, val field: String) : BuildEvent
-    data class Message(val task: String?, val text: String) : BuildEvent
+    data class Message @JvmOverloads constructor(val task: String?, val text: String, val isError: Boolean = false) : BuildEvent
     data class Finished(val task: String, val result: TaskResult) : BuildEvent
 }
 

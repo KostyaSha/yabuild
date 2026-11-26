@@ -7,6 +7,7 @@ import com.github.kostyasha.yabuild.api.module.ModulesSpecLoader
 import com.github.kostyasha.yabuild.dsl.ProjectSpec
 import com.github.kostyasha.yabuild.dsl.ServicesSpec
 import com.github.kostyasha.yabuild.dsl.ModuleSpec
+import com.github.kostyasha.yabuild.dsl.TaskDeclaration
 import com.github.kostyasha.yabuild.dsl.TaskSpec
 import com.github.kostyasha.yabuild.exceptions.YABuildException
 import javax.script.ScriptEngineManager
@@ -15,6 +16,7 @@ import javax.script.SimpleBindings
 import kotlin.reflect.KClass
 
 object YabuildDsl {
+    private val scriptCaller = StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE)
     private val currentModule = ThreadLocal<ModuleDsl>()
 
     private val currentProject = ThreadLocal<ProjectSpec>()
@@ -30,7 +32,7 @@ object YabuildDsl {
 
     @JvmStatic
     fun runModuleScript(scriptFile: File, module: Module, modulesSpecLoader: ModulesSpecLoader): ModuleSpec =
-        evaluate(scriptFile, currentModule, ModuleDsl(module, modulesSpecLoader)).moduleSpec
+        evaluate(scriptFile, currentModule, ModuleDsl(module, modulesSpecLoader, scriptFile)).moduleSpec
 
     private fun <T> evaluate(file: File, scope: ThreadLocal<T>, model: T): T {
         val previous = scope.get()
@@ -52,7 +54,7 @@ object YabuildDsl {
     fun module(action: ModuleDsl.() -> Unit) {
         val moduleDsl = currentModule.get()
             ?: throw IllegalStateException("module { } can only be called from a YABuild Kotlin module script")
-        moduleDsl.action()
+        TaskDeclaration.inScript(moduleDsl.scriptFile, scriptCaller.callerClass) { moduleDsl.action() }
     }
 }
 
@@ -68,7 +70,8 @@ class ProjectDsl internal constructor(private val model: ProjectSpec) {
 
 class ModuleDsl internal constructor(
     private val module: Module,
-    private val modulesSpecLoader: ModulesSpecLoader
+    private val modulesSpecLoader: ModulesSpecLoader,
+    internal val scriptFile: File
 ) {
     internal val moduleSpec = ModuleSpec(module, modulesSpecLoader)
 

@@ -6,6 +6,7 @@ import com.github.kostyasha.yabuild.api.module.Module
 import com.github.kostyasha.yabuild.dsl.GroovySpec
 import com.github.kostyasha.yabuild.dsl.ScriptActions
 import com.github.kostyasha.yabuild.dsl.Task
+import com.github.kostyasha.yabuild.dsl.TaskDeclaration
 import com.github.kostyasha.yabuild.dsl.TaskSpec
 import com.github.kostyasha.yabuild.exceptions.YABuildException
 import com.github.kostyasha.yabuild.logging.BuildEvent.Progress
@@ -39,6 +40,7 @@ import org.xml.sax.SAXException
  */
 @Extension
 abstract class AbstractTask : TaskParent {
+    internal var declaration: TaskDeclaration? = null
     private var printStream: PrintStream? = null
 
     private val childTasks: MutableMap<String, Int> = HashMap()

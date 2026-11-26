@@ -38,16 +38,18 @@ class BuildLoggingTest {
             log.emit(new BuildEvent.Progress("//:b", "20%"));
             console.getBuffer().setLength(0);
             log.emit(new BuildEvent.Progress("//:a", "90%"));
-            assertThat(console.toString()).contains("\033[1A", "//:a 90%", "//:b 20%").doesNotContain("10%");
+            assertThat(console.toString()).contains("\033[1A", "\033[36m> Executing //:a 90%\033[0m", "//:b 20%").doesNotContain("10%");
             console.getBuffer().setLength(0);
             log.emit(new BuildEvent.Message("//:b", "\033[31mhello\033[0m"));
             assertThat(console.toString()).contains("[//:b] hello\n", "//:a 90%", "//:b 20%");
             console.getBuffer().setLength(0);
             log.emit(new BuildEvent.Finished("//:a", TaskResult.SUCCESS));
-            assertThat(console.toString()).contains("//:a SUCCESS\n", "//:b 20%").doesNotContain("90%");
+            assertThat(console.toString()).contains("\033[32m//:a SUCCESS\033[0m\n", "//:b 20%").doesNotContain("90%");
+            log.emit(new BuildEvent.Finished("//:b", TaskResult.UPTODATE));
+            assertThat(console.toString()).contains("\033[36m//:b UPTODATE\033[0m\n");
         }
         assertThat(file.toString().lines()).containsExactly("> Executing //:a 10%", "> Executing //:b 20%",
-                "> Executing //:a 90%", "[//:b] hello", "//:a SUCCESS");
+                "> Executing //:a 90%", "[//:b] hello", "//:a SUCCESS", "//:b UPTODATE");
     }
 
     @Test
@@ -77,9 +79,13 @@ class BuildLoggingTest {
                 }
                 """);
         Path file = project.resolve("failed.log");
-        run(project, file, "rich", "broken", 1);
-        assertThat(Files.readString(file)).contains("[//:broken] partial", "broken input", "//:broken FAIL", "Build failed!")
+        String diagnostic = "[//:broken] Failed (declared at yabuild_module.groovy:1): java.lang.IllegalStateException: broken input";
+        String rich = run(project, file, "rich", "broken", 1);
+        assertThat(rich).contains("\033[31m" + diagnostic + "\033[0m\n", "\033[31m//:broken FAIL\033[0m\n",
+                "\033[31mBuild failed!\033[0m\n");
+        assertThat(Files.readString(file)).contains("[//:broken] partial", diagnostic, "//:broken FAIL", "Build failed!")
                 .doesNotContain("\033", "\r");
+        assertThat(run(project, file, "plain", "broken", 1)).contains(diagnostic).doesNotContain("\033", "\r");
     }
 
     private static String run(Path project, Path file, String mode, String task, int exitCode) {

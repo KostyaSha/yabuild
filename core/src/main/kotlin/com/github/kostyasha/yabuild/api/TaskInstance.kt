@@ -2,11 +2,15 @@ package com.github.kostyasha.yabuild.api
 
 import com.github.kostyasha.yabuild.api.module.Module
 import com.github.kostyasha.yabuild.dsl.ScriptActions
+import com.github.kostyasha.yabuild.dsl.TaskDeclaration
 import com.github.kostyasha.yabuild.dsl.TaskSpec
 import java.util.ArrayList
 
 /** A task registration can be referenced before its implementation is known. */
 open class TaskInstance(open val module: Module?, open var taskClass: Class<out AbstractTask>?) {
+    var declaration: TaskDeclaration? = null
+        internal set
+
     open var taskName: String? = null
 
     /**
@@ -41,6 +45,7 @@ open class TaskInstance(open val module: Module?, open var taskClass: Class<out 
             val task = taskClass.getDeclaredConstructor().newInstance()
             val owner = checkNotNull(module) { "Can't create a real Task, because TaskInstance contains null module!" }
             setTask(task)
+            task.declaration = declaration
             task.taskName = taskName
             task.setModule(owner)
 
