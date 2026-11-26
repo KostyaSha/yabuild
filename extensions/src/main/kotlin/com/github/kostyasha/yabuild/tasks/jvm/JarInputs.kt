@@ -2,16 +2,22 @@ package com.github.kostyasha.yabuild.tasks.jvm
 
 import com.github.kostyasha.yabuild.api.TaskPath
 import com.github.kostyasha.yabuild.api.io.Product
+import com.github.kostyasha.yabuild.api.io.ProductsProvider
 import com.github.kostyasha.yabuild.api.module.Module
 import com.github.kostyasha.yabuild.exceptions.YABuildException
 import java.io.File
 
 internal fun Module.jarProducts(tasks: List<String>): List<File> =
-    tasks.map { reference ->
+    tasks.flatMap { reference ->
         val path = TaskPath.parse(this, reference).fullPath
-        val product = project.moduleRegistry.getTask(path).output as? Product
-            ?: throw YABuildException("Task $path must produce a JAR product")
-        product.srcFile
+        when (val output = project.moduleRegistry.getTask(path).output) {
+            is Product -> listOf(output.srcFile)
+            is ProductsProvider -> output.get().map { it.srcFile }
+            is List<*> -> output.map {
+                (it as? Product)?.srcFile ?: throw YABuildException("Task $path must produce JAR products")
+            }
+            else -> throw YABuildException("Task $path must produce JAR products")
+        }
     }
 
 internal fun Module.jarClasspath(path: String): List<File> {

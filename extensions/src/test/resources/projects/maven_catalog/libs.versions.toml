@@ -1,0 +1,10 @@
+[versions]
+fixture = "1.0"
+
+[libraries]
+fixture-one = { module = "org.example:one", version.ref = "fixture" }
+fixture-two = { group = "org.example", name = "two", version = "1.0" }
+fixture-three = "org.example:three:1.0"
+
+[bundles]
+examples = ["fixture-one", "fixture-two"]

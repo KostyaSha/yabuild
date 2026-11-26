@@ -10,10 +10,9 @@ sourceScopes {
 tasks {
     jvmJar("jar") {
         fromScope("main")
-        classpathFile = "target/yabuild/runtime.classpath"
-        kotlinCompilerClasspathFile = "target/yabuild/runtime.classpath"
-        val jars = listOf("//core:jar")
-        depends(jars)
-        moduleJars = jars
+        moduleJars = listOf("//core:jar", "//:core-deps", "//:kotlin-deps")
+        depends(moduleJars)
+        kotlinCompilerJars = listOf("//:core-deps", "//:kotlin-deps")
+        depends(kotlinCompilerJars)
     }
 }

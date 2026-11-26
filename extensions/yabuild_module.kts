@@ -16,17 +16,17 @@ sourceScopes {
 tasks {
     jvmJar("jar") {
         fromScope("main")
-        classpathFile = "target/yabuild/runtime.classpath"
-        kotlinCompilerClasspathFile = "../kotlin-dsl/target/yabuild/runtime.classpath"
         javaOptions = listOf("-proc:none")
-        val jars = listOf("//groovy-dsl:jar", "//kotlin-dsl:jar", "//core:jar")
-        depends(jars)
-        moduleJars = jars
+        moduleJars = listOf("//groovy-dsl:jar", "//kotlin-dsl:jar", "//core:jar", "//:core-deps",
+            "//:groovy-deps", "//:kotlin-deps", "//:extensions-deps")
+        depends(moduleJars)
+        kotlinCompilerJars = listOf("//:core-deps", "//:kotlin-deps")
+        depends(kotlinCompilerJars)
     }
-    val testJars = listOf("//groovy-dsl:jar", "//kotlin-dsl:jar", "//core:jar", "//tests:jar")
+    val testJars = listOf("//groovy-dsl:jar", "//kotlin-dsl:jar", "//core:jar", "//tests:jar", "//:core-deps",
+        "//:groovy-deps", "//:kotlin-deps", "//:extensions-deps", "//:test-deps")
     junit("test") {
         fromScope("test")
-        classpathFile = "target/yabuild/test.classpath"
         moduleJars = listOf("jar") + testJars
         depends(moduleJars)
         javaOptions = listOf("-proc:none")

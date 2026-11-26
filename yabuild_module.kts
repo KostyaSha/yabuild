@@ -1,10 +1,20 @@
+import com.github.kostyasha.yabuild.dsl.DependencyCatalog
+import com.github.kostyasha.yabuild.tasks.maven.MavenRepoTask
 import com.github.kostyasha.yabuild.api.io.Product
 import com.github.kostyasha.yabuild.tasks.EmptyTask
 import com.github.kostyasha.yabuild.tasks.jvm.fatJar
 import com.github.kostyasha.yabuild.tasks.ZipTask
 import com.github.kostyasha.yabuild.tasks.java.SyncTask
 
+val libs = plugins.named("libs", DependencyCatalog::class.java)
+
 tasks {
+    for (bundle in listOf("core", "groovy", "kotlin", "extensions", "test")) {
+        register("$bundle-deps", MavenRepoTask::class) {
+            MavenRepoTask::artifacts setTo libs.bundle(bundle)
+        }
+    }
+
     register("docs", ZipTask::class) {
         val docs = file("docs")
         val files = docs.walkTopDown().filter { it.isFile }.sortedBy { it.path }.map {
@@ -19,9 +29,9 @@ tasks {
     }
     val jars = listOf("//extensions:jar", "//groovy-dsl:jar", "//kotlin-dsl:jar", "//core:jar")
     fatJar("fatJar") {
-        depends(jars)
-        moduleJars = jars
-        classpathFile = "extensions/target/yabuild/runtime.classpath"
+        val runtime = jars + listOf("//:core-deps", "//:groovy-deps", "//:kotlin-deps", "//:extensions-deps")
+        depends(runtime)
+        moduleJars = runtime
         jarName = "yabuild.jar"
         mainClass = "com.github.kostyasha.yabuild.commands.CLI"
     }

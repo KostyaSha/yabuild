@@ -10,10 +10,8 @@ sourceScopes {
 tasks {
     jvmJar("jar") {
         fromScope("main")
-        classpathFile = "target/yabuild/runtime.classpath"
         javaOptions = listOf("-proc:none")
-        val jars = listOf("//core:jar")
-        depends(jars)
-        moduleJars = jars
+        moduleJars = listOf("//core:jar", "//:core-deps", "//:groovy-deps")
+        depends(moduleJars)
     }
 }

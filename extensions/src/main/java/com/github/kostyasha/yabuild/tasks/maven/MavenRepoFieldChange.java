@@ -12,11 +12,8 @@ public class MavenRepoFieldChange implements FieldChange {
         if (newValue instanceof MavenRepo mavenRepo) {
             if (oldValue == null) {
                 return ChangeStatus.NEW;
-            } else if (mavenRepo.equals(oldValue)) {
-                return ChangeStatus.CHANGED;
-            } else {
-                return ChangeStatus.UPTODATE;
             }
+            return mavenRepo.equals(oldValue) ? ChangeStatus.UPTODATE : ChangeStatus.CHANGED;
         }
 
         return null;

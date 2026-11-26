@@ -43,6 +43,7 @@ open class JvmCompileSpec(task: TaskInstance) : TaskSpec(task) {
     var classpathFile by input(JvmSourceTask::classpathFile, null)
     var kotlinCompilerClasspathFile by input(JvmSourceTask::kotlinCompilerClasspathFile, null)
     var kotlinCompilerClasspath by input(JvmSourceTask::kotlinCompilerClasspath, emptyList())
+    var kotlinCompilerJars by input(JvmSourceTask::kotlinCompilerJars, emptyList())
     var release by input(JvmSourceTask::release, "17")
     var javaHome by input(JvmSourceTask::javaHome, System.getProperty("java.home"))
     var javaOptions by input(JvmSourceTask::javaOptions, emptyList())

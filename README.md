@@ -30,6 +30,7 @@ There are a few fundamental things:
 - Build process debugging as a regular java project (in comparison to gradle with hundreds of calls in a stacktrace).
 - Independent tasks can run in parallel.
 - Tasks and plugins support configurable [class loader isolation](docs/classloading.md) in both DSLs.
+- Projects can download [Maven dependencies from a shared TOML catalog](docs/maven-dependencies.md).
 - Both DSLs can [register a task from a JAR built by another task](docs/classloading.md#registering-a-task-from-a-project-built-jar).
 - The [IntelliJ IDEA plugin](docs/intellij.md) loads project tasks and shows per-task build output.
 - The [VS Code extension](vscode-plugin/README.md) browses, runs and debugs tasks and streams per-task output.
@@ -77,16 +78,18 @@ Total execution time: 16 ms
 
 ## Build YABuild with YABuild locally
 
-From the repository root, use JDK 17 or newer to prepare the local launcher and
-export the dependency classpaths from the POMs. Repeat this step after changing
-the POMs or when you want to refresh the launcher.
+Use JDK 17 or newer. From the repository root, create the initial launcher with
+Maven, then build the distribution with YABuild.
 
 ```sh
-./mvnw -Pyabuild-bootstrap -DskipTests package
+./mvnw -DskipTests package
 java -jar extensions/target/extensions-1.0-SNAPSHOT-jar-with-dependencies.jar build //:dist
 ```
 
-The second command compiles the Java and Kotlin modules, runs both JUnit test
-suites, and writes the runnable `yabuild.jar`, module JARs, and
-`yabuild-docs.zip` to `target/yabuild/dist/`. You can also build `//core:jar`,
-`//:test`, or `//:docs` individually with the same launcher.
+YABuild reads the pinned coordinates in `libs.versions.toml` and downloads
+the artifacts needed by the requested tasks from Maven Central. It reuses
+those downloads on later builds. The distribution build compiles the Java
+and Kotlin modules, runs both JUnit test suites, and puts the runnable
+`yabuild.jar`, module JARs, and `yabuild-docs.zip` in `target/yabuild/dist/`.
+You can also build `//core:jar`, `//:test`, or `//:docs` with the same launcher.
+Keep the catalog and POM versions in sync when changing build dependencies.

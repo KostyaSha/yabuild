@@ -195,11 +195,12 @@ with resources. Use `source` for a single source file or directory, or
 `sources(listOf(...))` to set the complete list. Configure
 `resources` with directories whose contents go at the root of the JAR.
 Use `classpath` for library paths, `classpathFile` for a platform-separated
-classpath file, or `moduleJars` for products from other tasks. Declare the
-tasks in `moduleJars` with `depends` as well.
+classpath file, or `moduleJars` for one or more JARs produced by each named task.
+Declare the tasks in `moduleJars` with `depends` as well.
 
-Kotlin compilation requires `kotlinCompilerClasspath` or
-`kotlinCompilerClasspathFile`. Set `release` to the target Java release
+Kotlin compilation takes compiler JARs from `kotlinCompilerClasspath`,
+`kotlinCompilerClasspathFile`, or tasks listed in `kotlinCompilerJars`. Add the
+compiler tasks to `depends` as well. Set `release` to the target Java release
 as a string. It defaults to `"17"`. Use `javaHome`, `javaOptions`, and
 `kotlinOptions` to select the JDK and pass compiler arguments.
 

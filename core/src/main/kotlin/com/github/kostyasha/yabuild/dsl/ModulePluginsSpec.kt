@@ -20,6 +20,14 @@ open class ModulePluginsSpec(module: Module) : GroovySpec() {
     fun init(type: Class<out ModulePlugin>, bindAs: String? = null, isolation: ClassLoadingPolicy? = null): Any? =
         module.initPlugin(mutableMapOf("pluginClass" to type, "bindAs" to bindAs, "isolation" to isolation))
 
+    /** Get the DSL of a plugin already bound in this module, including contributions from project services. */
+    fun <T : Any> named(name: String, type: Class<T>): T {
+        val plugin = requireNotNull(module.findModulePlugin(name)) { "No plugin '$name' in ${module.getPath()}" }
+        val dsl = withContextLoader(plugin.executionLoader) { plugin.DSL }
+        require(type.isInstance(dsl)) { "Plugin '$name' in ${module.getPath()} does not expose ${type.name}" }
+        return type.cast(dsl)
+    }
+
     /** Apply a plugin registered under META-INF/yabuild/module-plugins on the build classpath. */
     @JvmOverloads
     fun apply(id: String, isolation: ClassLoadingPolicy? = null): Any? {

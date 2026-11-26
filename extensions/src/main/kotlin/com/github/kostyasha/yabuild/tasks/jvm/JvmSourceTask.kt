@@ -15,7 +15,7 @@ abstract class JvmSourceTask : AbstractTask() {
     @Input(required = false)
     var sourceScope: String? = null
 
-    /** Task paths that produce JARs. Declare the same tasks as dependencies. */
+    /** Task paths that provide one or more JARs. Declare the same tasks as dependencies. */
     @Input(required = false)
     var moduleJars: List<String> = emptyList()
 
@@ -31,6 +31,10 @@ abstract class JvmSourceTask : AbstractTask() {
 
     @Input(required = false)
     var kotlinCompilerClasspath: List<String> = emptyList()
+
+    /** Task paths providing compiler JARs. Declare the same tasks as dependencies. */
+    @Input(required = false)
+    var kotlinCompilerJars: List<String> = emptyList()
 
     @Input(required = false)
     var release: String = "17"
@@ -73,7 +77,7 @@ abstract class JvmSourceTask : AbstractTask() {
     }
 
     private fun compilerLibraries(base: File): List<File> =
-        kotlinCompilerClasspath.map { base.resolve(it) } +
+        getModule().jarProducts(kotlinCompilerJars) + kotlinCompilerClasspath.map { base.resolve(it) } +
             kotlinCompilerClasspathFile?.let { getModule().jarClasspath(it) }.orEmpty()
 
     internal fun libraries(base: File): List<File> =

@@ -10,8 +10,10 @@ sourceScopes {
 tasks {
     jvmJar("jar") {
         fromScope("main")
-        classpathFile = "target/yabuild/runtime.classpath"
-        kotlinCompilerClasspathFile = "../kotlin-dsl/target/yabuild/runtime.classpath"
         kotlinOptions = listOf("-Xjvm-default=all")
+        moduleJars = listOf("//:core-deps")
+        depends(moduleJars)
+        kotlinCompilerJars = listOf("//:core-deps", "//:kotlin-deps")
+        depends(kotlinCompilerJars)
     }
 }

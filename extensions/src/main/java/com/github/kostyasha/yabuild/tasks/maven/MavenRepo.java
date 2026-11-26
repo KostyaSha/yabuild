@@ -5,7 +5,7 @@ import java.io.Serializable;
 import java.util.Objects;
 
 public class MavenRepo implements Serializable {
-    public static MavenRepo MAVEN_CENTRAL = new MavenRepo("maven-central", "https://repo1.maven.org/maven2/");
+    public static MavenRepo MAVEN_CENTRAL = new MavenRepo("maven-central", "https://repo.maven.apache.org/maven2/");
 
     @Serial
     private static final long serialVersionUID = 1L;

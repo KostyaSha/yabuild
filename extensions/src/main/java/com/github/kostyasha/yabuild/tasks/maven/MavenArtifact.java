@@ -29,7 +29,15 @@ public class MavenArtifact implements Serializable {
     }
 
     public static MavenArtifact parseLib(String str) {
-        final String[] split = str.split(":");
+        final String[] split = str.split(":", -1);
+        for (String part : split) {
+            if (!part.matches("[A-Za-z0-9_.+~-]+") || part.equals(".") || part.equals("..")) {
+                throw new IllegalArgumentException("Invalid Maven coordinate: " + str);
+            }
+        }
+        if (!split[0].matches("[A-Za-z0-9_+-]+(?:\\.[A-Za-z0-9_+-]+)*")) {
+            throw new IllegalArgumentException("Invalid Maven group in " + str);
+        }
         if (split.length == 3) {
             return new MavenArtifact(split[0], split[1], split[2], null, "jar");
         } else if (split.length == 4) {
