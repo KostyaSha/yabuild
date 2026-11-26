@@ -21,6 +21,21 @@ Execution order:
 
 Without `-p`, the CLI uses the current directory as the project root. See the [project structure and DSL examples](readme.md) for scripts you can use in your own build.
 
+## Inspect a task graph
+
+Run `graph` with the full path of a task.
+
+```sh
+java -jar "$cli" graph //:dist
+java -jar "$cli" graph -p "$example" //:task
+```
+
+The tree shows full task paths and marks dependencies used by multiple tasks in
+the selected graph as `[shared]`. A shared dependency's subtree appears under
+its first occurrence. The command loads project configuration and prints the
+graph without executing the selected build plan. Configuration can still build
+task implementation JARs needed by [`registerFromJar`](classloading.md#registering-a-task-from-a-project-built-jar).
+
 ## Configuration modules
 
 The CLI distribution includes both configuration providers. `groovy-dsl` reads

@@ -13,6 +13,7 @@ import java.io.File
 import java.io.FileWriter
 import java.io.IOException
 import java.io.PrintStream
+import java.io.PrintWriter
 import java.util.ArrayList
 import java.util.Collections
 import java.util.HashMap
@@ -150,6 +151,31 @@ open class TasksGraph() {
 
     open fun generateBuildOrderAll() {
         tasksOrder = generateBuildOrder(graph)
+    }
+
+    internal fun printDependencyTree(root: GraphTaskNode, out: PrintWriter) {
+        val dependencies = getSubGraphForTask(root)
+        val expanded = mutableSetOf<GraphTaskNode>()
+
+        fun printChildren(node: GraphTaskNode, prefix: String) {
+            val children = dependencies.outgoingEdgesOf(node)
+                .map(dependencies::getEdgeTarget)
+                .sortedBy { it.fullPath }
+            children.forEachIndexed { index, child ->
+                val last = index == children.lastIndex
+                val branch = if (last) "└── " else "├── "
+                val marker = if (dependencies.inDegreeOf(child) > 1) " [shared]" else ""
+                out.println("$prefix$branch${child.fullPath}$marker")
+                if (expanded.add(child)) {
+                    val indent = if (last) "    " else "│   "
+                    printChildren(child, prefix + indent)
+                }
+            }
+        }
+
+        out.println(root.fullPath)
+        printChildren(root, "")
+        out.flush()
     }
 
     open fun exportDotFile(outFile: File?) {

@@ -1,12 +1,16 @@
 package com.github.kostyasha.yabuild.commands
 
+import com.github.kostyasha.yabuild.api.Project
 import com.github.kostyasha.yabuild.exceptions.YABuildException
+import com.github.kostyasha.yabuild.logging.BuildConsoleAppender
+import com.github.kostyasha.yabuild.logging.BuildLogger
 import com.github.kostyasha.yabuild.utils.ExtensionFinder
+import java.io.File
 import picocli.CommandLine
 import picocli.CommandLine.Command
 import kotlin.system.exitProcess
 
-@Command(subcommands = [BuildCmd::class, ListTasksCmd::class], mixinStandardHelpOptions = true)
+@Command(subcommands = [BuildCmd::class, ListTasksCmd::class, GraphCmd::class], mixinStandardHelpOptions = true)
 open class CLI {
     companion object {
         @JvmStatic
@@ -29,3 +33,15 @@ open class CLI {
             }
     }
 }
+
+internal fun <T> withLoadedProject(projectPath: String, logger: BuildLogger, query: (Project) -> T): T =
+    BuildConsoleAppender.bind(logger).use {
+        Project(File(projectPath).absoluteFile, logger).use { project ->
+            try {
+                project.loadProject()
+                query(project)
+            } finally {
+                project.printStream.flush()
+            }
+        }
+    }

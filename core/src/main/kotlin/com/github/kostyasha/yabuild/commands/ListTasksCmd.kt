@@ -3,11 +3,9 @@ package com.github.kostyasha.yabuild.commands
 import com.github.kostyasha.yabuild.api.Project
 import com.github.kostyasha.yabuild.api.module.SourceScope
 import com.github.kostyasha.yabuild.dsl.TaskDeclaration
-import com.github.kostyasha.yabuild.logging.BuildConsoleAppender
 import com.github.kostyasha.yabuild.logging.BuildEventWriter
 import com.github.kostyasha.yabuild.logging.BuildLogger
 import com.github.kostyasha.yabuild.logging.ConsoleBuildLogger
-import java.io.File
 import java.io.OutputStreamWriter
 import java.nio.file.Files
 import java.nio.file.Path
@@ -44,19 +42,13 @@ open class ListTasksCmd : Runnable {
         val sourceScopes: Map<String, Collection<SourceScope>>
     )
 
-    private fun configuration(logger: BuildLogger): Configuration = BuildConsoleAppender.bind(logger).use {
-        val project = Project(File(projectPath).absoluteFile, logger)
-        try {
-            project.loadProject()
+    private fun configuration(logger: BuildLogger): Configuration =
+        withLoadedProject(projectPath, logger) { project ->
             val scopes = project.moduleRegistry.allModules.toSortedMap()
                 .mapValues { it.value.sourceScopes.values }
                 .filterValues { it.isNotEmpty() }
             Configuration(project.taskDeclarations(), scopes)
-        } finally {
-            project.printStream.flush()
-            project.close()
         }
-    }
 }
 
 internal fun Project.taskDeclarations(): Map<String, TaskDeclaration?> =

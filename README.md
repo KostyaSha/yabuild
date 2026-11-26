@@ -33,7 +33,7 @@ YABuild is a proof-of-concept build tool for composing incremental task pipeline
 - The [VS Code extension](vscode-plugin/README.md) browses, runs and debugs tasks and streams per-task output.
   Editor links jump to task declarations, including in scripts loaded with `include`.
 - Incremental builds track [task implementation changes](docs/task-versioning.md). Use [`--explain` and `--rerun`](docs/build-explain.md) to inspect decisions and selectively reset saved task state.
-- The CLI provides `build` and `list`, with [per-task output and progress](docs/build-output.md) and diagnostics that show the task's declaration.
+- The CLI provides `build`, `list`, and [`graph`](docs/getting-started.md#inspect-a-task-graph), with [per-task output and progress](docs/build-output.md) and diagnostics that show the task's declaration.
 - Built-in tasks cover [Java and Kotlin compilation, JAR packaging, and JUnit tests](docs/readme.md#java-module-plugin), ZIP archives, and file synchronization.
 - The [self-build](docs/getting-started.md#build-yabuild-with-yabuild) packages YABuild with `//:dist` using locked runtime and test dependencies. `//:update-dependency-locks` refreshes both locks from the catalog.
 
