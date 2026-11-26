@@ -64,6 +64,46 @@ tasks {
 
 Run the pipeline with `build //app:build`. When both DSL modules are installed, each included module can use its own configuration language.
 
+## Module source scopes
+
+Declare source and resource directories once in `yabuild_module.kts`.
+Paths are relative to the module. Java and Kotlin directories are separate
+inputs. Additional scopes can use the production or test layout.
+
+```kotlin
+import com.github.kostyasha.yabuild.api.module.SourceScopeKind
+import com.github.kostyasha.yabuild.tasks.jvm.jvmJar
+
+sourceScopes {
+    main {
+        java("src/main/java")
+        kotlin("src/main/kotlin")
+        resources("src/main/resources")
+    }
+    test {
+        java("src/test/java")
+        resources("src/test/resources")
+    }
+    scope("integrationTest", SourceScopeKind.TEST) {
+        kotlin("src/integrationTest/kotlin")
+        resources("src/integrationTest/resources")
+    }
+}
+
+tasks {
+    jvmJar("library") {
+        fromScope("main")
+        kotlinCompilerClasspathFile = "compiler.classpath"
+        classpathFile = "compile.classpath"
+    }
+}
+```
+
+The same `sourceScopes` blocks work in Groovy. `fromScope` selects one scope
+by name. A `jvmJar` can override that scope's sources or resources explicitly.
+The `jar` task adds the selected resources to its JAR and uses the source
+directories for its companion source JAR.
+
 ## JVM JAR tasks
 
 `JvmJarTask` and `FatJarTask` are available in the extensions module and the

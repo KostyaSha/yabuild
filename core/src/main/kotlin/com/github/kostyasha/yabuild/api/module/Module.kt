@@ -49,6 +49,16 @@ open class Module(
     private var moduleDescription: String? = null
     open val description: String? get() = moduleDescription
 
+    private val configuredSourceScopes = linkedMapOf<String, SourceScope>()
+    val sourceScopes: Map<String, SourceScope> get() = configuredSourceScopes.toMap()
+
+    internal fun setSourceScope(scope: SourceScope) {
+        configuredSourceScopes[scope.name] = scope
+    }
+
+    fun sourceScope(name: String): SourceScope = configuredSourceScopes[name]
+        ?: throw YABuildException("Unknown source scope '$name' in ${getPath()}")
+
     // TODO from project root
     private val path: String? = null
 

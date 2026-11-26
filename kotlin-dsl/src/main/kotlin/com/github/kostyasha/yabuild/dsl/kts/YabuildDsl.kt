@@ -8,6 +8,7 @@ import com.github.kostyasha.yabuild.api.module.Module
 import com.github.kostyasha.yabuild.api.module.ModulesSpecLoader
 import com.github.kostyasha.yabuild.dsl.ProjectSpec
 import com.github.kostyasha.yabuild.dsl.ServicesSpec
+import com.github.kostyasha.yabuild.dsl.SourceScopesSpec
 import com.github.kostyasha.yabuild.dsl.ModuleSpec
 import com.github.kostyasha.yabuild.dsl.TaskDeclaration
 import com.github.kostyasha.yabuild.dsl.TaskSpec
@@ -124,6 +125,10 @@ class ModuleDsl internal constructor(
         }
 
     val plugins get() = moduleSpec.plugins
+
+    fun sourceScopes(configure: SourceScopesSpec.() -> Unit) {
+        moduleSpec.sourceScopes(configure)
+    }
 
     fun include(path: String) {
         moduleSpec.include(path)

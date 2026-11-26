@@ -1,9 +1,19 @@
 import com.github.kostyasha.yabuild.tasks.jvm.jvmJar
 
+sourceScopes {
+    main {
+        java("src/main/java")
+        resources("src/main/resources")
+    }
+    test {
+        java("src/test/java")
+        resources("src/test/resources")
+    }
+}
+
 tasks {
     jvmJar("jar") {
-        source = "src/main/java"
-        resources = listOf("src/main/resources")
+        fromScope("main")
         classpathFile = "target/yabuild/runtime.classpath"
         javaOptions = listOf("-proc:none")
         val jars = listOf("//core:jar")

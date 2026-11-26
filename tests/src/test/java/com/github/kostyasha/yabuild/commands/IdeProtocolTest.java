@@ -37,7 +37,7 @@ class IdeProtocolTest {
                 {"type":"tasks","paths":["//:item","//sub:item","//sub:other"],"declarations":{
                   "//:item":{"file":"yabuild_module.groovy","line":1},
                   "//sub:item":{"file":"sub/shared.groovy","line":2},
-                  "//sub:other":{"file":"sub/shared.groovy","line":2}}}
+                  "//sub:other":{"file":"sub/shared.groovy","line":2}},"sourceScopes":{}}
                 """));
     }
 

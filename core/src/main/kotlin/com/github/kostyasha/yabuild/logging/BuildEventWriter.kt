@@ -1,6 +1,7 @@
 package com.github.kostyasha.yabuild.logging
 
 import com.fasterxml.jackson.databind.ObjectMapper
+import com.github.kostyasha.yabuild.api.module.SourceScope
 import com.github.kostyasha.yabuild.dsl.TaskDeclaration
 import java.io.Writer
 
@@ -12,9 +13,14 @@ internal class BuildEventWriter(private val writer: Writer) : BuildLogger {
         write(mapOf("type" to "protocol", "version" to 1))
     }
 
-    fun tasks(tasks: Map<String, TaskDeclaration?>) {
+    fun tasks(tasks: Map<String, TaskDeclaration?>, sourceScopes: Map<String, Collection<SourceScope>>? = null) {
         val declarations = tasks.mapNotNull { (path, source) -> location(source)?.let { path to it } }.toMap()
-        write(mapOf("type" to "tasks", "paths" to tasks.keys, "declarations" to declarations))
+        write(buildMap {
+            put("type", "tasks")
+            put("paths", tasks.keys)
+            put("declarations", declarations)
+            if (sourceScopes != null) put("sourceScopes", sourceScopes)
+        })
     }
 
     private fun location(source: TaskDeclaration?) = source?.line?.let {

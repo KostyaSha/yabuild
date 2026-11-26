@@ -1,9 +1,20 @@
 import com.github.kostyasha.yabuild.tasks.jvm.jvmJar
 
+sourceScopes {
+    main {
+        java("src/main/java")
+        kotlin("src/main/kotlin")
+        resources("src/main/resources")
+    }
+    test {
+        java("src/test/java")
+        resources("src/test/resources")
+    }
+}
+
 tasks {
     jvmJar("jar") {
-        sources(listOf("src/main/kotlin", "src/main/java"))
-        resources = listOf("src/main/resources")
+        fromScope("main")
         classpathFile = "target/yabuild/runtime.classpath"
         kotlinCompilerClasspathFile = "../kotlin-dsl/target/yabuild/runtime.classpath"
         javaOptions = listOf("-proc:none")

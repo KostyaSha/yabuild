@@ -32,12 +32,21 @@ final class YabuildEditorSymbols {
             Map.entry("module", "Configures the current YABuild module."),
             Map.entry("include", "Loads another configuration script into this module."),
             Map.entry("includeModule", "Adds the module at a path relative to the project root."),
+            Map.entry("sourceScopes", "Declares named Java, Kotlin and resource directories for this module."),
+            Map.entry("main", "Declares the module's production source directories."),
+            Map.entry("test", "Declares the module's test source directories."),
+            Map.entry("scope", "Declares an additional source scope with production or test roots."),
+            Map.entry("java", "Adds Java source directories to the current scope."),
+            Map.entry("kotlin", "Adds Kotlin source directories to the current scope."),
+            Map.entry("resources", "Adds resource directories to the current scope."),
+            Map.entry("fromScope", "Uses the source and resource directories from a named scope."),
             Map.entry("register", "Registers a named task implementation."),
             Map.entry("registerFromJar", "Registers a task whose implementation is produced by another task."),
             Map.entry("registerScripted", "Registers a task that runs a script action."),
             Map.entry("depends", "Adds task dependencies. Use a local name or a path such as //module:task."),
             Map.entry("task", "Looks up a task registered in the module."),
             Map.entry("jvmJar", "Compiles Java or Kotlin sources and packs the classes and resources into a JAR."),
+            Map.entry("jar", "Packages classes and resources and can create a matching source JAR."),
             Map.entry("fatJar", "Merges task products and other JAR archives into one JAR."),
             Map.entry("description", "Sets the description displayed for a module or task."),
             Map.entry("group", "Groups tasks in the task list."),
@@ -59,7 +68,7 @@ final class YabuildEditorSymbols {
             Map.entry("mainClass", "The executable JAR's main class."),
             Map.entry("archives", "Additional JAR files to merge."),
             Map.entry("manifestAttributes", "Additional attributes written to the JAR manifest."));
-    private static final List<String> JVM_INPUTS = List.of("source", "sources", "resources", "jarName", "moduleJars",
+    private static final List<String> JVM_INPUTS = List.of("fromScope", "source", "sources", "resources", "jarName", "moduleJars",
             "classpath", "classpathFile", "kotlinCompilerClasspath", "kotlinCompilerClasspathFile", "release",
             "javaHome", "javaOptions", "kotlinOptions");
     private static final List<String> FAT_INPUTS = List.of("jarName", "mainClass", "moduleJars", "archives",
@@ -85,6 +94,7 @@ final class YabuildEditorSymbols {
         var names = new LinkedHashSet<String>();
         if (owner.name().equals("jvmJar")) names.addAll(JVM_INPUTS);
         else if (owner.name().equals("fatJar")) names.addAll(FAT_INPUTS);
+        else if (owner.name().equals("jar")) names.addAll(List.of("fromScope", "name", "classes"));
         else {
             PsiClass taskClass = findClass(file, script, owner.className(), true);
             if (taskClass != null) {

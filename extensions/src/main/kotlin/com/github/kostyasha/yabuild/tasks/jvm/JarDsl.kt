@@ -3,6 +3,8 @@ package com.github.kostyasha.yabuild.tasks.jvm
 import com.github.kostyasha.yabuild.api.TaskInstance
 import com.github.kostyasha.yabuild.dsl.TaskSpec
 import com.github.kostyasha.yabuild.dsl.kts.TasksDsl
+import com.github.kostyasha.yabuild.tasks.java.JarTask
+import com.github.kostyasha.yabuild.tasks.java.JarTaskSpec
 import kotlin.properties.ReadWriteProperty
 import kotlin.reflect.KMutableProperty1
 import kotlin.reflect.KProperty
@@ -13,8 +15,16 @@ fun TasksDsl.jvmJar(name: String, configure: JvmJarSpec.() -> Unit): TaskInstanc
 fun TasksDsl.fatJar(name: String, configure: FatJarSpec.() -> Unit): TaskInstance =
     register(name, FatJarTask::class, FatJarSpec::class, configure)
 
-class JvmJarSpec(task: TaskInstance) : TaskSpec(task) {
-    private var sourcePaths by input(JvmJarTask::sources, emptyList())
+fun TasksDsl.jar(name: String, configure: JarTaskSpec.() -> Unit): TaskInstance =
+    register(name, JarTask::class, JarTaskSpec::class, configure)
+
+open class JvmCompileSpec(task: TaskInstance) : TaskSpec(task) {
+    private var sourcePaths by input(JvmSourceTask::sources, emptyList())
+    var sourceScope by input(JvmSourceTask::sourceScope, null)
+
+    fun fromScope(name: String) {
+        sourceScope = name
+    }
 
     /** Sets a single source file or directory. */
     var source: String?
@@ -28,17 +38,20 @@ class JvmJarSpec(task: TaskInstance) : TaskSpec(task) {
         sourcePaths = paths.toList()
     }
 
-    var resources by input(JvmJarTask::resources, emptyList())
+    var moduleJars by input(JvmSourceTask::moduleJars, emptyList())
+    var classpath by input(JvmSourceTask::classpath, emptyList())
+    var classpathFile by input(JvmSourceTask::classpathFile, null)
+    var kotlinCompilerClasspathFile by input(JvmSourceTask::kotlinCompilerClasspathFile, null)
+    var kotlinCompilerClasspath by input(JvmSourceTask::kotlinCompilerClasspath, emptyList())
+    var release by input(JvmSourceTask::release, "17")
+    var javaHome by input(JvmSourceTask::javaHome, System.getProperty("java.home"))
+    var javaOptions by input(JvmSourceTask::javaOptions, emptyList())
+    var kotlinOptions by input(JvmSourceTask::kotlinOptions, emptyList())
+}
+
+class JvmJarSpec(task: TaskInstance) : JvmCompileSpec(task) {
+    var resources by input(JvmJarTask::resources, null)
     var jarName by input(JvmJarTask::jarName, null)
-    var moduleJars by input(JvmJarTask::moduleJars, emptyList())
-    var classpath by input(JvmJarTask::classpath, emptyList())
-    var classpathFile by input(JvmJarTask::classpathFile, null)
-    var kotlinCompilerClasspathFile by input(JvmJarTask::kotlinCompilerClasspathFile, null)
-    var kotlinCompilerClasspath by input(JvmJarTask::kotlinCompilerClasspath, emptyList())
-    var release by input(JvmJarTask::release, "17")
-    var javaHome by input(JvmJarTask::javaHome, System.getProperty("java.home"))
-    var javaOptions by input(JvmJarTask::javaOptions, emptyList())
-    var kotlinOptions by input(JvmJarTask::kotlinOptions, emptyList())
 }
 
 class FatJarSpec(task: TaskInstance) : TaskSpec(task) {
@@ -50,7 +63,7 @@ class FatJarSpec(task: TaskInstance) : TaskSpec(task) {
     var classpathFile by input(FatJarTask::classpathFile, null)
 }
 
-private fun <V> input(field: KMutableProperty1<*, V>, default: V): ReadWriteProperty<TaskSpec, V> =
+internal fun <V> input(field: KMutableProperty1<*, V>, default: V): ReadWriteProperty<TaskSpec, V> =
     object : ReadWriteProperty<TaskSpec, V> {
         @Suppress("UNCHECKED_CAST")
         override fun getValue(thisRef: TaskSpec, property: KProperty<*>): V =

@@ -1,6 +1,7 @@
 package com.github.kostyasha.yabuild.commands
 
 import com.github.kostyasha.yabuild.api.Project
+import com.github.kostyasha.yabuild.api.module.SourceScope
 import com.github.kostyasha.yabuild.dsl.TaskDeclaration
 import com.github.kostyasha.yabuild.logging.BuildConsoleAppender
 import com.github.kostyasha.yabuild.logging.BuildEventWriter
@@ -27,21 +28,30 @@ open class ListTasksCmd : Runnable {
         val path = eventsFile
         if (path == null) {
             ConsoleBuildLogger(OutputStreamWriter(System.err, Charsets.UTF_8), false).use { logger ->
-                tasks(logger).keys.forEach(spec.commandLine().out::println)
+                configuration(logger).tasks.keys.forEach(spec.commandLine().out::println)
             }
         } else {
             Files.newBufferedWriter(path).use { stream ->
                 val events = BuildEventWriter(stream)
-                events.tasks(tasks(events))
+                val configuration = configuration(events)
+                events.tasks(configuration.tasks, configuration.sourceScopes)
             }
         }
     }
 
-    private fun tasks(logger: BuildLogger): Map<String, TaskDeclaration?> = BuildConsoleAppender.bind(logger).use {
+    private data class Configuration(
+        val tasks: Map<String, TaskDeclaration?>,
+        val sourceScopes: Map<String, Collection<SourceScope>>
+    )
+
+    private fun configuration(logger: BuildLogger): Configuration = BuildConsoleAppender.bind(logger).use {
         val project = Project(File(projectPath).absoluteFile, logger)
         try {
             project.loadProject()
-            project.taskDeclarations()
+            val scopes = project.moduleRegistry.allModules.toSortedMap()
+                .mapValues { it.value.sourceScopes.values }
+                .filterValues { it.isNotEmpty() }
+            Configuration(project.taskDeclarations(), scopes)
         } finally {
             project.printStream.flush()
             project.close()

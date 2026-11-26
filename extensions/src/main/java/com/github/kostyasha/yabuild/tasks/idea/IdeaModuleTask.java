@@ -4,8 +4,14 @@ import com.github.kostyasha.yabuild.api.Input;
 import com.github.kostyasha.yabuild.api.Output;
 import com.github.kostyasha.yabuild.api.AbstractTask;
 import com.github.kostyasha.yabuild.api.io.StringsProvider;
+import com.github.kostyasha.yabuild.api.module.Module;
+import com.github.kostyasha.yabuild.api.module.SourceScopeKind;
 import com.github.kostyasha.yabuild.dsl.Task;
 import com.github.kostyasha.yabuild.exceptions.YABuildException;
+import java.util.List;
+import java.util.Map;
+import java.util.EnumMap;
+import java.util.LinkedHashSet;
 
 import static com.github.kostyasha.yabuild.tasks.idea.IdeaModuleSource.Type.EXCLUDE;
 import static com.github.kostyasha.yabuild.tasks.idea.IdeaModuleSource.Type.RESOURCES;
@@ -49,8 +55,26 @@ public class IdeaModuleTask extends AbstractTask {
     @Input
     IdeaDependenciesProvider deps;
 
+    @Input(required = false)
+    Map<IdeaModuleSource.Type, List<String>> sourceLayout;
+
     @Output
     IdeaModule ideaModule;
+
+    @Override
+    public void setModule(Module module) {
+        super.setModule(module);
+        var roots = new EnumMap<IdeaModuleSource.Type, LinkedHashSet<String>>(IdeaModuleSource.Type.class);
+        for (var scope : module.getSourceScopes().values()) {
+            boolean test = scope.getKind() == SourceScopeKind.TEST;
+            roots.computeIfAbsent(test ? TESTS : SOURCES, ignored -> new LinkedHashSet<>()).addAll(scope.getSources());
+            roots.computeIfAbsent(test ? TEST_RESOURCES : RESOURCES, ignored -> new LinkedHashSet<>()).addAll(scope.getResources());
+        }
+        sourceLayout = new EnumMap<>(IdeaModuleSource.Type.class);
+        roots.forEach((type, paths) -> {
+            if (!paths.isEmpty()) sourceLayout.put(type, List.copyOf(paths));
+        });
+    }
 
     @Override
     public void doBuild() throws YABuildException, InterruptedException {
@@ -58,6 +82,7 @@ public class IdeaModuleTask extends AbstractTask {
         ideaModule = new IdeaModule();
 
         ideaModule.setName(getModule().getName());
+        sourceLayout.forEach((type, paths) -> ideaModule.getSources().add(new IdeaModuleSource(paths, type)));
         if (sources != null) {
             final IdeaModuleSource moduleSource = new IdeaModuleSource(sources.get(), SOURCES);
             ideaModule.getSources().add(moduleSource);

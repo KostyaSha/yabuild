@@ -27,6 +27,17 @@ open class ModuleSpec(private val module: Module, private val modulesSpecLoader:
 
     open val plugins = ModulePluginsSpec(module)
 
+    private val sourceScopes = SourceScopesSpec(module)
+
+    fun sourceScopes(action: Any) {
+        ScriptActions.configure(action, sourceScopes, module)
+    }
+
+    @JvmName("configureSourceScopes")
+    fun sourceScopes(configure: SourceScopesSpec.() -> Unit) {
+        sourceScopes.configure()
+    }
+
     open fun include(path: String) {
         val file = module.file(path)
         log.info("Including: " + file.getAbsolutePath())

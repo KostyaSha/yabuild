@@ -15,7 +15,7 @@ import java.util.regex.Pattern;
 /** The DSL constructs that editor features recognize inside a script. */
 final class YabuildScript {
     static final Set<String> REGISTRATIONS = Set.of("register", "registerFromJar", "registerScripted",
-            "registerProductsScripted", "jvmJar", "fatJar");
+            "registerProductsScripted", "jvmJar", "fatJar", "jar");
     private static final Set<String> TASK_ARGUMENTS = Set.of("depends", "dependsOn", "task", "named", "modify");
     private static final Pattern ABSOLUTE_TASK = Pattern.compile("//[\\w./-]*:[\\w.-]+");
 
@@ -66,6 +66,7 @@ final class YabuildScript {
             return switch (name()) {
                 case "jvmJar" -> "JvmJarTask";
                 case "fatJar" -> "FatJarTask";
+                case "jar" -> "JarTask";
                 case "registerScripted" -> "ScriptedTask";
                 case "registerProductsScripted" -> "ProductsScriptedTask";
                 case "register", "registerFromJar" -> {

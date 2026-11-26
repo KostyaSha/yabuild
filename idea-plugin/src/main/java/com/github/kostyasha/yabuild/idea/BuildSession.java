@@ -57,6 +57,7 @@ final class BuildSession {
     private volatile Set<String> runnablePaths = Set.of();
     private boolean header;
     private List<String> paths;
+    IdeaSourceLayout sourceLayout;
 
     BuildSession(Project project, Path directory, String title, boolean loading, TaskActions actions) {
         this.directory = directory;
@@ -144,6 +145,8 @@ final class BuildSession {
         switch (type) {
             case "tasks" -> {
                 paths = new ArrayList<>();
+                var scopes = record.getAsJsonObject("sourceScopes");
+                sourceLayout = scopes == null ? null : IdeaSourceLayout.read(directory, scopes);
                 JsonObject locations = record.getAsJsonObject("declarations");
                 var sources = new LinkedHashMap<String, TaskSource>();
                 for (JsonElement item : record.getAsJsonArray("paths")) {

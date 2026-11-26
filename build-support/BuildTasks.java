@@ -91,10 +91,13 @@ public final class BuildTasks {
             libs.addAll(externalClasspath(module, "test"));
 
             var args = javacArgs(classes, libs);
-            addSources(args, module.resolve("src/test/java"), ".java");
+            var scope = getModule().sourceScope("test");
+            for (String path : scope.getJava()) {
+                addSources(args, module.resolve(path), ".java");
+            }
             exec("javac", args);
 
-            libs.add(0, module.resolve("src/test/resources"));
+            libs.addAll(0, scope.getResources().stream().map(module::resolve).toList());
             libs.add(0, classes);
             exec("java", List.of("-ea", "-cp", classpath(libs),
                     projectDir().resolve("build-support/RunTests.java").toString(), classes.toString()));

@@ -64,6 +64,7 @@ public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
         private final ActionToolbar toolbar;
         private final JSpinner jobs = new JSpinner(new SpinnerNumberModel(1, 1, Integer.MAX_VALUE, 1));
         private final JBLabel status = new JBLabel();
+        private IdeaSourceLayout sourceLayout;
         private boolean busy;
         private volatile boolean disposed;
 
@@ -78,7 +79,10 @@ public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
                     () -> true, this::chooseFolder);
             AnAction run = taskAction("Run", AllIcons.Actions.Execute, false);
             AnAction debug = taskAction("Debug", AllIcons.Actions.StartDebugger, true);
-            var group = new DefaultActionGroup(sync, autoSyncAction(), folder);
+            AnAction importLayout = action("Apply Source Layout", "Apply YABuild source roots to IntelliJ modules",
+                    AllIcons.Actions.EditSource, () -> directory != null && sourceLayout != null
+                            && sourceLayout.canApply(project, directory), this::applySourceLayout);
+            var group = new DefaultActionGroup(sync, autoSyncAction(), folder, importLayout);
             group.addSeparator();
             group.add(run);
             group.add(debug);
@@ -206,6 +210,7 @@ public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
             FileChooser.chooseFile(FileChooserDescriptorFactory.createSingleFolderDescriptor(),
                     project, this, initial, selected -> {
                         directory = selected.toNioPath();
+                        sourceLayout = null;
                         watchDirectory();
                         TaskGutterProvider.clear(project);
                         PropertiesComponent.getInstance(project).setValue("yabuild.root", directory.toString());
@@ -218,6 +223,15 @@ public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
         private void showDirectory() {
             status.setText(directory == null ? "Choose a project folder" : directory.toString());
             status.setToolTipText(status.getText());
+        }
+
+        private void applySourceLayout() {
+            if (directory == null || sourceLayout == null) return;
+            var result = sourceLayout.apply(project, directory);
+            String summary = "Source layout: " + result.added() + " added, " + result.removed() + " removed";
+            if (result.conflicts() > 0) summary += ", " + result.conflicts() + " conflicting";
+            status.setText(summary);
+            status.setToolTipText(summary);
         }
 
         private void setBusy(boolean value) {
@@ -271,6 +285,7 @@ public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
             }
             int workers = (Integer) jobs.getValue();
             boolean loading = task == null && rerun.isEmpty();
+            if (loading) sourceLayout = null;
             String target = rerun.isEmpty() ? task : String.join(", ", rerun);
             String title = loading ? "YABuild · Load tasks" : "YABuild " + target;
             setBusy(true);
@@ -283,6 +298,7 @@ public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
             new Task.Backgroundable(project, title, true) {
                 private List<String> paths;
                 private Map<String, TaskSource> declarations;
+                private IdeaSourceLayout loadedLayout;
                 private String failure;
 
                 @Override
@@ -291,7 +307,10 @@ public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
                     try (var build = BuildProcess.create(root, task, workers, session, null, rerun)) {
                         build.process.startNotify();
                         paths = build.await(() -> disposed || project.isDisposed());
-                        if (loading) declarations = session.declarations;
+                        if (loading) {
+                            declarations = session.declarations;
+                            loadedLayout = session.sourceLayout;
+                        }
                     } catch (ProcessCanceledException e) {
                         session.abort(null);
                         throw e;
@@ -307,6 +326,7 @@ public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
                     if (failure != null) {
                         status.setText("Failed · see Build output");
                     } else if (loading) {
+                        sourceLayout = loadedLayout;
                         tasks.showTasks(root, paths);
                         TaskGutterProvider.publish(project, root, paths, declarations, TaskPanel.this::execute);
                         status.setText(paths.size() + (paths.size() == 1 ? " task" : " tasks"));
