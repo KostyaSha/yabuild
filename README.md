@@ -74,3 +74,19 @@ Execution order:
   Task output is empty, returning null.
 Total execution time: 16 ms
 ```
+
+## Build YABuild with YABuild locally
+
+From the repository root, use JDK 17 or newer to prepare the local launcher and
+export the dependency classpaths from the POMs. Repeat this step after changing
+the POMs or when you want to refresh the launcher.
+
+```sh
+./mvnw -Pyabuild-bootstrap -DskipTests package
+java -jar extensions/target/extensions-1.0-SNAPSHOT-jar-with-dependencies.jar build //:dist
+```
+
+The second command compiles the Java and Kotlin modules, runs both JUnit test
+suites, and writes the runnable `yabuild.jar`, module JARs, and
+`yabuild-docs.zip` to `target/yabuild/dist/`. You can also build `//core:jar`,
+`//:test`, or `//:docs` individually with the same launcher.
