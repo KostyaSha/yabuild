@@ -65,20 +65,6 @@ public class ClassUtils {
 //    }
 
 
-//    public static Class<MBuildJavaJob> findJob(String name) throws IOException
-//    {
-//        final Set<Class> classes = findAllClassesUsingClassLoader("com.github.kostyasha.yabuild.jobs");
-//        for (Class clazz : classes)
-//        {
-//            MBuildJob classAnnotation = (MBuildJob) clazz.getAnnotation(MBuildJob.class);
-//            if (classAnnotation.name().equals(name))
-//            {
-//                return clazz;
-//            }
-//        }
-//        return null;
-//    }
-
 //    public static Set<Class> findAllClassesUsingClassLoader(ClassLoader classLoader,
 //                                                            String packageName) throws IOException
 //    {

@@ -1,6 +1,9 @@
 package com.github.kostyasha.yabuild;
 
 import com.github.kostyasha.yabuild.api.io.StringProvider;
+import com.github.kostyasha.yabuild.tasks.maven.MavenRepo;
+import com.github.kostyasha.yabuild.tasks.maven.MavenRepoTask;
+import com.sun.net.httpserver.HttpServer;
 import com.github.kostyasha.yabuild.build.BuildPlan;
 import com.github.kostyasha.yabuild.api.Project;
 import com.github.kostyasha.yabuild.api.TaskResult;
@@ -16,6 +19,8 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.io.File;
 import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
@@ -53,6 +58,10 @@ public class ProjectTest {
         final StringProvider output = (StringProvider) lastTask.getOutput();
         assertThat(output.get())
                 .isEqualTo("out string");
+
+        BuildPlan repeat = project.startTask("//:task");
+        assertThat(repeat.getBuildOrder().get(1).getResult()).isEqualTo(TaskResult.UPTODATE);
+        assertThat(repeat.getResult()).isEqualTo(TaskResult.SUCCESS);
     }
 
     @Test
@@ -118,9 +127,7 @@ public class ProjectTest {
 
         @Test
         public void mavenrepo() throws YABuildException, IOException {
-            final Project project = new Project(prepareProject("tasks/mavenrepo"));
-            project.loadProject();
-            final BuildPlan buildPlan = project.startTask("//:maven_repo");
+            BuildPlan buildPlan = buildWithLocalRepository("tasks/mavenrepo", "//:maven_repo", "//:maven_repo");
             final List<AbstractTask> buildOrder = buildPlan.getBuildOrder();
             BuildOrderAssert.assertThat(buildOrder)
                     .allResults(TaskResult.SUCCESS);
@@ -128,12 +135,33 @@ public class ProjectTest {
 
         @Test
         public void javatask() throws YABuildException, IOException {
-            final Project project = new Project(prepareProject("tasks/javatask"));
-            project.loadProject();
-            final BuildPlan buildPlan = project.startTask("//:javatask");
+            BuildPlan buildPlan = buildWithLocalRepository("tasks/javatask", "//:deps", "//:javatask");
             final List<AbstractTask> buildOrder = buildPlan.getBuildOrder();
             BuildOrderAssert.assertThat(buildOrder)
                     .allResults(TaskResult.SUCCESS);
+        }
+
+        private BuildPlan buildWithLocalRepository(String fixture, String repositoryTask, String target) throws IOException {
+            Project project = new Project(prepareProject(fixture));
+            project.loadProject();
+            MavenRepoTask download = (MavenRepoTask) project.getModuleRegistry().getTask(repositoryTask);
+            HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+            try {
+                Path jar = Path.of(FileUtils.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+                server.createContext("/commons-io/commons-io/2.18.0/commons-io-2.18.0.jar", exchange -> {
+                    try (exchange) {
+                        exchange.sendResponseHeaders(200, Files.size(jar));
+                        Files.copy(jar, exchange.getResponseBody());
+                    }
+                });
+                server.start();
+                download.mavenRepo = new MavenRepo("test", "http://127.0.0.1:" + server.getAddress().getPort());
+                return project.startTask(target);
+            } catch (java.net.URISyntaxException e) {
+                throw new IOException(e);
+            } finally {
+                server.stop(0);
+            }
         }
 
         @Test

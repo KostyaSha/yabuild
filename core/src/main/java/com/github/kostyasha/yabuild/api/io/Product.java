@@ -5,8 +5,6 @@ import com.github.kostyasha.yabuild.exceptions.ProductException;
 import org.apache.commons.codec.binary.Hex;
 import org.apache.commons.codec.digest.DigestUtils;
 import org.apache.commons.io.FileUtils;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.io.File;
 import java.io.IOException;
@@ -16,6 +14,7 @@ import java.nio.file.attribute.FileTime;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 
 import static java.util.Objects.isNull;
 
@@ -23,8 +22,6 @@ import static java.util.Objects.isNull;
  * new variant of Product.
  */
 public class Product implements Serializable {
-    private static final Logger log = LoggerFactory.getLogger(Product.class);
-
     @Serial
     private static final long serialVersionUID = 1L;
 
@@ -209,7 +206,6 @@ public class Product implements Serializable {
             throw new ProductException(e);
         }
 
-        // mbuild2 mtime
         // TODO replace with Instant.class from FileTime.toInstant()
         mTime = (double) fileTime.toInstant().getEpochSecond() +
                 fileTime.toInstant().getNano() / 1_000_000_000.0; // works on java > 1.9
@@ -318,57 +314,11 @@ public class Product implements Serializable {
      * @param compareTo must not be modified, only comparedTo.
      */
     public boolean isChanged(final Product compareTo) {
-        if (compareTo == null) return true;
-        if (compareTo.equals(this)) return false;
-
-        Product other = compareTo;
-        if (other == this) {
-            // For example content changed, so mtime/hash changed
-            // we can't modify internal state, so clone object
-            other = new Product(compareTo);
-        }
-
-        boolean changed = false;
-
-        if (mTime == null && other.mTime == null) {
-            changed = true;
-        }
-        if (digestSHA == null && other.digestSHA == null) {
-            changed = true;
-        }
-
-        if (!changed && !meta.equals(other.meta)) {
-            changed = true;
-        }
-
-        if (!changed && !getMTime().equals(other.getMTime())) {
-//            changed = true;
-            // note other product may not be initialised, then mtime/hash may be null.
-            if (!Arrays.equals(getDigest(), other.getDigest())) {
-                changed = true;
-            }
-        }
-
-//        // note other product may not be initialised, then mtime/hash may be null.
-//        if (!changed && !Arrays.equals(getDigest(), other.getDigest())) {
-//            changed = true;
-//        }
-
-        if (changed) {
-            log.debug("[MDEBUG] src {}", src);
-            log.debug("[MDEBUG] dst {}", dst);
-            log.debug("[MDEBUG] meta.equals?(other.meta): {}", meta.equals(other.meta));
-            log.debug("[MDEBUG] p.meta:     {}", meta);
-            log.debug("[MDEBUG] other.meta: {}", other.meta);
-
-            log.debug("[MDEBUG] p.mtime(product):       {}", mTime);
-            log.debug("[MDEBUG] other.mtime(product):   {}", other.mTime);
-
-            log.debug("[MDEBUG] this.hex_digest:  {}", getDigestHex());
-            log.debug("[MDEBUG] other.hex_digest: {}", other.getDigestHex());
-        }
-
-        return changed;
+        if (this == compareTo) return false;
+        return compareTo == null
+                || digestSHA == null
+                || !Arrays.equals(digestSHA, compareTo.digestSHA)
+                || !Objects.equals(meta, compareTo.meta);
     }
 
     @Override

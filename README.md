@@ -12,6 +12,7 @@ There are a few fundamental things:
 ## Features
 
 - Project/module definition DSL is based on groovy because it so dynamic as ruby.
+- Define module tasks in `yabuild_module.groovy` and include modules in `yabuild_project.groovy`.
 - Core is written and run in Java, no more ruby GIL locks for heavy tasks in comparison to rake.
 - Project contains modules which belong to project (clear terminology in comparison to gradle).
 - All modules are loaded in the same JVM and exist as objects (in comparison to rake which is limited to single module).
@@ -31,7 +32,6 @@ There are a few fundamental things:
 - ATM various things (fields initialisation, task old state load) implemented as API in sequential way and could be paralleled in a future.
 
 ## Known limitations
-- Rename yabuild_module.groovy, but note that it's not allowed to use `my.module.groovy` because filename is compiled into Java class name.
 - code completion with `.gdsl`, but it has limitations.
 - no IDE support atm
 

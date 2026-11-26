@@ -115,7 +115,7 @@ public final class ProductUtils {
     }
 
     /**
-     * A-la mbuild2 method that normalizes various Product containing objects into List of Products.
+     * Flattens product inputs into a list of products.
      */
     public static List<Product> expand(Object... objects) throws YABuildException {
         final List<Product> out = new ArrayList<>();

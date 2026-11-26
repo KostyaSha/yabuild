@@ -8,7 +8,9 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 
 import static com.github.kostyasha.yabuild.api.io.Product.newProduct;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -76,6 +78,20 @@ public class ProductTest {
             assertThat(digestAfter)
                     .as("isChangedRefreshed() should change digest")
                     .isNotEqualTo(digest);
+        }
+
+        @Test
+        void comparesContentsIndependentlyOfTimestamp(@TempDir Path tempDir) throws IOException {
+            Path file = Files.writeString(tempDir.resolve("input.txt"), "one");
+            FileTime originalTime = Files.getLastModifiedTime(file);
+            Product saved = newProduct(file.toFile()).fingerprint();
+
+            Files.setLastModifiedTime(file, FileTime.fromMillis(originalTime.toMillis() + 5000));
+            assertThat(saved.isChanged()).isFalse();
+
+            Files.writeString(file, "two");
+            Files.setLastModifiedTime(file, originalTime);
+            assertThat(saved.isChanged()).isTrue();
         }
 
         @Test

@@ -20,13 +20,19 @@ public class ConfigurationMergeTest {
     @Nested
     public class DeepMergeMaps {
         @Test
-        public void test1() {
-            String target =
-                    """
-                    
-                    """;
+        public void childOverridesOnlySpecifiedKeys() {
+            Map<String, Object> profiles = ConfigurationUtils.readYaml("""
+                    base:
+                      options: {mode: normal, format: jar}
+                    debug:
+                      extends: base
+                      options: {mode: debug}
+                    """);
 
-
+            assertThat(deepResolve(profiles, "debug"))
+                    .containsEntry("options", Map.of("mode", "debug", "format", "jar"));
+            assertThat(deepResolve(profiles, "base"))
+                    .containsEntry("options", Map.of("mode", "normal", "format", "jar"));
         }
     }
 

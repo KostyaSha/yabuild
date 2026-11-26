@@ -3,8 +3,8 @@ package com.github.kostyasha.yabuild.tasks.idea;
 import java.io.Serial;
 
 /**
- * legacy compatibility with mbuild2 which references modules as tasks.
- * TODO: replace with IdeaModuleDependency after migrating from mbuild2.
+ * References an IDEA module by the task that produces it.
+ * TODO: replace with IdeaModuleDependency once callers use module references.
  */
 public class IdeaTaskNameDependency extends IdeaDependency {
     @Serial

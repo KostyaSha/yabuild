@@ -1,11 +1,11 @@
 package com.github.kostyasha.yabuild.test;
 
-import com.github.kostyasha.yabuild.api.AbstractTask;
-import com.github.kostyasha.yabuild.exceptions.YABuildException;
-import okhttp3.OkHttpClient;
+import org.apache.commons.io.FilenameUtils;
 
-public class SomeTask extends AbstractTask {
-    public void doBuild() throws YABuildException {
-        logln("hello world");
+public class SomeTask {
+    public SomeTask() {
+        if (!"example".equals(FilenameUtils.getBaseName("example.jar"))) {
+            throw new IllegalStateException("Unexpected base name");
+        }
     }
 }

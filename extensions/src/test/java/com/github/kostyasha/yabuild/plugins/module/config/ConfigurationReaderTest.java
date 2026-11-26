@@ -23,7 +23,7 @@ class ConfigurationReaderTest {
             final File entryFile = new File(includesDir, "entry.yml");
             final List<String> strings = ConfigurationReader.readIncludes(entryFile, Collections.emptyList());
             assertThat(strings)
-                    .containsExactlyInAnyOrder("sub2.yml", "sub1.yml", "entry.yml");
+                    .containsExactly("sub2.yml", "sub1.yml", "entry.yml");
         }
 
         @Test
@@ -33,7 +33,7 @@ class ConfigurationReaderTest {
 
             assertThatThrownBy(() -> ConfigurationReader.readIncludes(entryFile, Collections.emptyList()))
                     .isInstanceOf(YABuildException.class)
-                    .hasMessageContaining("Cyclic dependency found sub1.yml => sub2.yml => entry.yml=> sub1.yml");
+                    .hasMessageContaining("Cyclic dependency found entry.yml => sub1.yml => sub2.yml => entry.yml");
         }
 
 

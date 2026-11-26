@@ -4,8 +4,6 @@ import com.github.kostyasha.yabuild.api.AbstractTask;
 import com.github.kostyasha.yabuild.api.TaskResult;
 import com.github.kostyasha.yabuild.exceptions.TaskFailure;
 
-import static com.diogonunes.jcolor.Ansi.colorize;
-
 
 /**
  * Each task processes one by one.
@@ -23,12 +21,12 @@ public class SequentialBuildPlanExecutor extends BuildPlanExecutor {
 
     public void execute(BuildPlan buildPlan) {
         buildPlan.start();
-        TaskResult buildPlanResult = TaskResult.FAIL;
+        TaskResult buildPlanResult = buildPlan.getBuildOrder().isEmpty() ? TaskResult.FAIL : TaskResult.UPTODATE;
 
         try {
             for (AbstractTask task : buildPlan.getBuildOrder()) {
                 getTaskExecutor().execTask(task);
-                if (buildPlanResult.getOrdinal() < task.getResult().getOrdinal()) {
+                if (task.getResult().getOrdinal() < buildPlanResult.getOrdinal()) {
                     buildPlanResult = task.getResult();
                 }
             }
