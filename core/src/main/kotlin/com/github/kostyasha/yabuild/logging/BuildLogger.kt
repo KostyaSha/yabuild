@@ -26,7 +26,8 @@ sealed interface BuildEvent {
         val durationMillis: Long? = null,
         val text: String? = null,
         val details: String? = null,
-        val stderr: Boolean = false
+        val stderr: Boolean = false,
+        val selector: String? = null
     ) : BuildEvent {
         enum class Kind { RUN_STARTED, RUN_FINISHED, STARTED, FINISHED, FAILED, SKIPPED, OUTPUT }
     }

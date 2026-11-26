@@ -49,7 +49,7 @@ internal class BuildEventWriter(private val writer: Writer, private val addition
             "type" to "test", "task" to event.task, "kind" to event.kind.name, "id" to event.id,
             "parentId" to event.parentId, "name" to event.name, "suite" to event.suite,
             "durationMillis" to event.durationMillis, "text" to event.text,
-            "details" to event.details, "stderr" to event.stderr
+            "details" to event.details, "stderr" to event.stderr, "selector" to event.selector
         ).filterValues { it != null }
     }
 

@@ -31,7 +31,17 @@ public final class JUnitWorker {
         var request = LauncherDiscoveryRequestBuilder.request()
                 .filters(includeClassNamePatterns(".*"));
         var roots = selectClasspathRoots(Set.of(Path.of(args[1])));
-        if (args.length == 5) {
+        if (args[0].equals("run-selected")) {
+            UniqueId selected = UniqueId.parse(Files.readString(Path.of(args[4])).strip());
+            request.selectors(selectUniqueId(selected.toString()))
+                    .filters(EngineFilter.includeEngines(selected.getEngineId().orElseThrow()),
+                            (PostDiscoveryFilter) descriptor -> {
+                                UniqueId id = descriptor.getUniqueId();
+                                // Keep the ancestors needed to generate parameterized and dynamic tests.
+                                return FilterResult.includedIf(selected.hasPrefix(id)
+                                        && (!id.equals(selected) || descriptor.isTest()));
+                            });
+        } else if (args.length == 5) {
             var selectors = Files.readAllLines(Path.of(args[4])).stream().map(UniqueId::parse).toList();
             var engines = selectors.stream().map(id -> id.getEngineId().orElseThrow()).distinct().toList();
             request.filters(EngineFilter.includeEngines(engines));

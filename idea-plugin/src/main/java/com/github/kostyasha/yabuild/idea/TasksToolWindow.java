@@ -267,14 +267,19 @@ public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
 
         @Override
         public void rerun(Path root, List<String> paths) {
-            execute(root, null, Mode.RUN, paths);
+            execute(root, null, Mode.RUN, paths, null);
+        }
+
+        @Override
+        public void rerunTest(Path root, BuildTestTree.Selection test) {
+            execute(root, test.task(), Mode.RUN, List.of(), test);
         }
 
         private void execute(Path root, String task, Mode mode) {
-            execute(root, task, mode, List.of());
+            execute(root, task, mode, List.of(), null);
         }
 
-        private void execute(Path root, String task, Mode mode, List<String> rerun) {
+        private void execute(Path root, String task, Mode mode, List<String> rerun, BuildTestTree.Selection test) {
             if (busy || disposed || root == null) return;
             if (!TrustedProjects.isTrusted(project)) {
                 status.setText("Trust this project in IDEA to load or run tasks");
@@ -287,7 +292,8 @@ public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
             int workers = (Integer) jobs.getValue();
             boolean loading = task == null && rerun.isEmpty();
             if (loading) sourceLayout = null;
-            String target = rerun.isEmpty() ? task : String.join(", ", rerun);
+            String target = test != null ? task + " · " + test.name()
+                    : rerun.isEmpty() ? task : String.join(", ", rerun);
             String title = loading ? "YABuild · Load tasks" : "YABuild " + target;
             setBusy(true);
             if (mode == Mode.DEBUG) {
@@ -305,7 +311,8 @@ public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
                 @Override
                 public void run(@NotNull ProgressIndicator indicator) {
                     var session = new BuildSession(project, root, title, loading, TaskPanel.this);
-                    try (var build = BuildProcess.create(root, task, workers, session, null, rerun)) {
+                    try (var build = BuildProcess.create(root, task, workers, session, null, rerun,
+                            test == null ? null : test.id())) {
                         build.process.startNotify();
                         paths = build.await(() -> disposed || project.isDisposed());
                         if (loading) {

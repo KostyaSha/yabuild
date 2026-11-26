@@ -3,6 +3,7 @@ package com.github.kostyasha.yabuild.tasks.jvm
 import com.github.kostyasha.yabuild.api.AbstractTask
 import com.github.kostyasha.yabuild.api.Input
 import com.github.kostyasha.yabuild.api.Output
+import com.github.kostyasha.yabuild.api.SelectableTestTask
 import com.github.kostyasha.yabuild.api.TaskInstance
 import com.github.kostyasha.yabuild.api.io.Product
 import com.github.kostyasha.yabuild.api.io.ProductsBuilder
@@ -166,7 +167,12 @@ class JvmDocsTask : AbstractTask() {
 }
 
 @Task(JvmTestSpec::class, sharedTypes = [JvmSourceTask::class])
-class JvmModuleTestTask : AbstractTask() {
+class JvmModuleTestTask : AbstractTask(), SelectableTestTask {
+    private var selectedTest: String? = null
+
+    override fun selectTest(id: String) {
+        selectedTest = id
+    }
     @Input(required = false)
     var parallelism: String? = null
 
@@ -183,7 +189,7 @@ class JvmModuleTestTask : AbstractTask() {
         val main = module.getTask("javac") as JvmSourceTask
         val tests = module.getTask("testJavac") as JvmSourceTask
         val testClasses = tests.dir("classes").absoluteFile
-        if (testClasses.walkTopDown().none { it.isFile && it.extension == "class" }) {
+        if (selectedTest == null && testClasses.walkTopDown().none { it.isFile && it.extension == "class" }) {
             logln("No test classes")
             return
         }
@@ -192,7 +198,8 @@ class JvmModuleTestTask : AbstractTask() {
         val mainResources = requireNotNull(module.getTask("resources")).dir("resources").absoluteFile
         val classpath = listOf(testResources, mainResources, main.dir("classes").absoluteFile) +
             tests.libraries(base) + main.libraries(base)
-        runJUnit(module, getFullPath(), base, tests.javaHome, testClasses, classpath, parallelism, forks, reuseForks)
+        runJUnit(module, getFullPath(), base, tests.javaHome, testClasses, classpath, parallelism, forks, reuseForks,
+            selectedTest)
     }
 }
 

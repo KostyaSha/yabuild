@@ -3,6 +3,7 @@ package com.github.kostyasha.yabuild.tasks.jvm
 import com.github.kostyasha.testrunner.JUnitRunner
 import com.github.kostyasha.testrunner.TestEvent
 import com.github.kostyasha.yabuild.api.Input
+import com.github.kostyasha.yabuild.api.SelectableTestTask
 import com.github.kostyasha.yabuild.api.TaskInstance
 import com.github.kostyasha.yabuild.api.module.Module
 import com.github.kostyasha.yabuild.dsl.Task
@@ -12,13 +13,19 @@ import com.github.kostyasha.yabuild.logging.BuildEvent
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
+import java.util.function.Consumer
 
 fun TasksDsl.junit(name: String, configure: JUnitSpec.() -> Unit = {}): TaskInstance =
     register(name, JUnitTask::class, JUnitSpec::class, configure)
 
 /** Compiles the module's tests and runs them in a separate JUnit Platform JVM. */
 @Task(JUnitSpec::class)
-class JUnitTask : JvmSourceTask() {
+class JUnitTask : JvmSourceTask(), SelectableTestTask {
+    private var selectedTest: String? = null
+
+    override fun selectTest(id: String) {
+        selectedTest = id
+    }
     @Input(required = false)
     var parallelism: String? = null
 
@@ -43,7 +50,7 @@ class JUnitTask : JvmSourceTask() {
             throw YABuildException("JUnit tests failed in ${module.getPath()}: ${e.message}", e)
         }
         runJUnit(module, getFullPath(), base, javaHome, classes, scope.resources.map(base::resolve) + libraries(base),
-            parallelism, forks, reuseForks)
+            parallelism, forks, reuseForks, selectedTest)
     }
 }
 
@@ -55,7 +62,7 @@ class JUnitSpec(task: TaskInstance) : JvmCompileSpec(task) {
 
 internal fun runJUnit(
     module: Module, task: String, base: File, javaHome: String, classes: File, libraries: List<File>,
-    parallelism: String?, forks: String?, reuseForks: Boolean?
+    parallelism: String?, forks: String?, reuseForks: Boolean?, selectedTest: String?
 ) {
     val threads = parallelism?.let { positiveJUnitInput("parallelism", it) }
     val workers = forks?.let { positiveJUnitInput("forks", it) } ?: 1
@@ -65,11 +72,19 @@ internal fun runJUnit(
     if (reportsTests) logger.emit(BuildEvent.Test(task, BuildEvent.Test.Kind.RUN_STARTED))
     var error: String? = null
     try {
-        val exit = JUnitRunner.run(File(java).toPath(), base.toPath(), classes.toPath(), libraries.map(File::toPath),
-            threads, workers, reuseForks ?: true,
-            { event -> if (reportsTests) logger.emit(event.toBuildEvent(task)) },
-            { line -> logger.emit(BuildEvent.Message(task, line)) }
-        )
+        val events = Consumer<TestEvent> { event ->
+            if (reportsTests) logger.emit(event.toBuildEvent(task))
+        }
+        val output = Consumer<String> { line -> logger.emit(BuildEvent.Message(task, line)) }
+        val executable = File(java).toPath()
+        val classpath = libraries.map(File::toPath)
+        val exit = if (selectedTest == null) {
+            JUnitRunner.run(executable, base.toPath(), classes.toPath(), classpath, threads, workers, reuseForks ?: true,
+                events, output)
+        } else {
+            JUnitRunner.runSelected(executable, base.toPath(), classes.toPath(), classpath, threads, selectedTest,
+                events, output)
+        }
         if (exit != 0) throw IOException("Command exit code: $exit")
     } catch (e: IOException) {
         error = e.message
@@ -95,6 +110,8 @@ private fun TestEvent.toBuildEvent(task: String): BuildEvent.Test {
         durationMillis = value().takeIf { kind == BuildEvent.Test.Kind.FINISHED }?.toLong(),
         text = value().takeIf { kind in setOf(BuildEvent.Test.Kind.OUTPUT, BuildEvent.Test.Kind.FAILED, BuildEvent.Test.Kind.SKIPPED) },
         details = extra().takeIf { kind == BuildEvent.Test.Kind.FAILED },
-        stderr = kind == BuildEvent.Test.Kind.OUTPUT && extra() == "stderr"
+        stderr = kind == BuildEvent.Test.Kind.OUTPUT && extra() == "stderr",
+        // Fork prefixes make the event tree unique. JUnit selectors use the original ID.
+        selector = if (kind == BuildEvent.Test.Kind.STARTED && !suite()) id().dropWhile { it != '[' } else null
     )
 }

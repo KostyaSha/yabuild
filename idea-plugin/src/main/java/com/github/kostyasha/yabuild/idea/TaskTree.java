@@ -1,10 +1,12 @@
 package com.github.kostyasha.yabuild.idea;
 
 import com.intellij.icons.AllIcons;
+import com.intellij.openapi.util.IconLoader;
 import com.intellij.ui.ColoredTreeCellRenderer;
 import com.intellij.ui.treeStructure.Tree;
 import org.jetbrains.annotations.NotNull;
 
+import javax.swing.Icon;
 import javax.swing.JTree;
 import javax.swing.tree.DefaultMutableTreeNode;
 import javax.swing.tree.DefaultTreeModel;
@@ -15,6 +17,8 @@ import java.util.HashMap;
 import java.util.List;
 
 final class TaskTree extends Tree {
+    private static final Icon MODULE_ICON = IconLoader.getIcon("/icons/module-box.svg", TaskTree.class);
+
     private record TaskItem(String fullPath) {
         @Override
         public String toString() {
@@ -36,9 +40,9 @@ final class TaskTree extends Tree {
                 if (item == null) return;
                 append(item.toString());
                 if (item instanceof TaskItem) {
-                    setIcon(AllIcons.Nodes.Method);
+                    setIcon(AllIcons.Actions.Compile);
                 } else {
-                    setIcon(node.isRoot() ? AllIcons.Nodes.Project : AllIcons.Nodes.Module);
+                    setIcon(node.isRoot() ? AllIcons.Nodes.Project : MODULE_ICON);
                 }
             }
         });

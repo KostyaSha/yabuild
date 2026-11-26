@@ -67,7 +67,7 @@ record TaskDebugProfile(Path directory, String task, int jobs, com.intellij.open
             var session = new BuildSession(project, directory, getName(), false, actions);
             BuildProcess build;
             try {
-                build = BuildProcess.create(directory, task, jobs, session, agent, java.util.List.of());
+                build = BuildProcess.create(directory, task, jobs, session, agent, java.util.List.of(), null);
             } catch (IOException | ExecutionException e) {
                 session.abort(e.toString());
                 throw new ExecutionException(e);

@@ -13,6 +13,7 @@ tasks {
     register("first", EmptyTask::class)
     register("second", LocalTask::class) {
         isolation = IsolationMode.CLASSLOADER
+        depends(emptyList<String>())
         depends("first")
     }
 }

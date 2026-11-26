@@ -113,7 +113,7 @@ open class TaskSpec(taskInstance: TaskInstance) : GroovySpec() {
                     depends.add(obj.fullPath)
                 } else if (obj is TaskInstancesDependency) {
                     depends(obj.taskInstances)
-                } else if (obj is MutableList<*>) {
+                } else if (obj is List<*>) {
                     obj.forEach { dependency -> depends(dependency) }
                 } else {
                     throw IllegalArgumentException("Unknown task dependency '" + obj + "' type: " + obj!!.javaClass)

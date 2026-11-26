@@ -34,6 +34,23 @@ public final class JUnitRunner {
     public static int run(Path java, Path directory, Path classes, List<Path> classpath, Integer parallelism,
                           int forks, boolean reuseForks, Consumer<TestEvent> events, Consumer<String> output)
             throws IOException, InterruptedException {
+        return run(java, directory, classes, classpath, parallelism, forks, reuseForks, null, events, output);
+    }
+
+    public static int runSelected(Path java, Path directory, Path classes, List<Path> classpath, Integer parallelism,
+                                  String testId, Consumer<TestEvent> events, Consumer<String> output)
+            throws IOException, InterruptedException {
+        if (testId.isBlank() || testId.indexOf('\r') >= 0 || testId.indexOf('\n') >= 0) {
+            throw new IllegalArgumentException("Expected a single JUnit test ID");
+        }
+        return run(java, directory, classes, classpath, parallelism, 1, true,
+                testId, events, output);
+    }
+
+    private static int run(Path java, Path directory, Path classes, List<Path> classpath, Integer parallelism,
+                           int forks, boolean reuseForks, String testId,
+                           Consumer<TestEvent> events, Consumer<String> output)
+            throws IOException, InterruptedException {
         if (parallelism != null && parallelism < 1) {
             throw new IllegalArgumentException("JUnit parallelism must be a positive integer");
         }
@@ -48,6 +65,13 @@ public final class JUnitRunner {
             String paths = entries.stream().distinct().map(Path::toString).collect(Collectors.joining(File.pathSeparator));
             var command = List.of(java.toString(), "-ea", "-Dfile.encoding=UTF-8", "-cp", paths);
             String threads = parallelism == null ? "" : parallelism.toString();
+            if (testId != null) {
+                Path selection = Files.write(temp.resolve("selection"), List.of(testId));
+                int status = execute(command, directory, temp, events, output,
+                        "run-selected", classes.toString(), threads, temp.resolve("summary").toString(), selection.toString());
+                if (status == 2) output.accept("No test found with ID " + testId);
+                return status;
+            }
             if (forks == 1 && reuseForks) {
                 return execute(command, directory, temp, events, output,
                         "run", classes.toString(), threads, temp.resolve("summary").toString());

@@ -53,6 +53,7 @@ final class BuildSession {
         DefaultActionGroup forTask(Path directory, String path);
         boolean canRerun();
         void rerun(Path directory, List<String> paths);
+        void rerunTest(Path directory, BuildTestTree.Selection test);
     }
 
     volatile Map<String, TaskSource> declarations = Map.of();
@@ -81,6 +82,9 @@ final class BuildSession {
         // IDEA includes restart actions in the Build popup even with multiple rows selected.
         descriptor.withRestartAction(forceRerun(actions, null));
         descriptor.withContextAction(node -> {
+            if (node != null && node.getResult() instanceof BuildTestTree.SelectableResult test) {
+                return new DefaultActionGroup(rerunTest(actions, test.selection()));
+            }
             String path = taskPath(node);
             if (path == null) return ActionGroup.EMPTY_GROUP;
             var group = actions.forTask(directory, path);
@@ -95,6 +99,20 @@ final class BuildSession {
         });
         view = project.getService(BuildViewManager.class);
         root = BuildViewManager.createBuildProgress(project).start(new BuildProgressDescriptorImpl(descriptor));
+    }
+
+    private DumbAwareAction rerunTest(TaskActions actions, BuildTestTree.Selection test) {
+        return new DumbAwareAction("Rerun Test", "Run " + test.name() + " again", AllIcons.Actions.Rerun) {
+            @Override public @NotNull ActionUpdateThread getActionUpdateThread() { return ActionUpdateThread.EDT; }
+
+            @Override public void update(@NotNull AnActionEvent event) {
+                event.getPresentation().setEnabled(actions.canRerun());
+            }
+
+            @Override public void actionPerformed(@NotNull AnActionEvent event) {
+                if (actions.canRerun()) actions.rerunTest(directory, test);
+            }
+        };
     }
 
     private String taskPath(ExecutionNode node) {
@@ -218,7 +236,7 @@ final class BuildSession {
         String kind = record.get("kind").getAsString();
         switch (kind) {
             case "RUN_STARTED" -> {
-                testTrees.put(path, new BuildTestTree(task(path)));
+                testTrees.put(path, new BuildTestTree(task(path), path));
                 if (tests == null) {
                     // Keep passed and skipped tests visible in this build without changing IDEA's saved filter.
                     ApplicationManager.getApplication().invokeLater(() -> {

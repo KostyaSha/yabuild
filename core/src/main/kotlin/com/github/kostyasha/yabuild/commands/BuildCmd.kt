@@ -1,6 +1,7 @@
 package com.github.kostyasha.yabuild.commands
 
 import com.github.kostyasha.yabuild.api.Project
+import com.github.kostyasha.yabuild.api.SelectableTestTask
 import com.github.kostyasha.yabuild.api.TaskResult
 import com.github.kostyasha.yabuild.build.BuildPlan
 import com.github.kostyasha.yabuild.build.ParallelBuildPlanExecutor
@@ -28,6 +29,10 @@ open class BuildCmd : Callable<Int> {
     @CommandLine.Option(names = ["--rerun"], split = ",(?=//)", paramLabel = "TASK[,TASK...]",
         description = ["Reset the saved state of these tasks and run them. Repeatable. Dependencies use normal cache checks."])
     private var rerunPaths = linkedSetOf<String>()
+
+    @CommandLine.Option(names = ["--test-id"], paramLabel = "ID",
+        description = ["Run only the specified test in the target test task."])
+    private var testId: String? = null
 
     @CommandLine.Option(names = ["-p", "--projectPath"], description = ["Project root"])
     private var projectPath = ""
@@ -63,6 +68,9 @@ open class BuildCmd : Callable<Int> {
         if (jobs < 1) throw CommandLine.ParameterException(spec.commandLine(), "--jobs must be positive")
         if (taskPath == null && rerunPaths.isEmpty()) {
             throw CommandLine.ParameterException(spec.commandLine(), "Specify a task path or --rerun TASK")
+        }
+        if (testId?.let { taskPath == null || rerunPaths.isNotEmpty() || it.isBlank() || it.lineSequence().count() != 1 } == true) {
+            throw CommandLine.ParameterException(spec.commandLine(), "--test-id requires a test ID and one task path without --rerun")
         }
         val interactive = console.interactive(
             System.console() != null,
@@ -126,6 +134,12 @@ open class BuildCmd : Callable<Int> {
     }
 
     private fun runTasks(project: Project): BuildPlan {
+        testId?.let { id ->
+            val path = requireNotNull(taskPath)
+            val task = project.moduleRegistry.getTask(path) as? SelectableTestTask
+                ?: throw CommandLine.ParameterException(spec.commandLine(), "Task $path does not support --test-id")
+            task.selectTest(id)
+        }
         if (rerunPaths.isEmpty()) return project.startTask(taskPath)
 
         val registered = project.mGraph.graph.vertexSet().associateBy { it.fullPath }

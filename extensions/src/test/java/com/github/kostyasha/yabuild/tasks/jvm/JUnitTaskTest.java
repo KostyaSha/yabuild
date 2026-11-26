@@ -191,6 +191,69 @@ class JUnitTaskTest {
         assertThat(Files.readString(log)).contains("JUnit totals: 4 found, 3 passed, 1 failed");
     }
 
+    @Test
+    void rerunsOnlyTheSelectedInvocationFromAForkedBuild(@TestResources(subdir = "projects/junit")
+            @TempDir(factory = TempDirResourcesFactory.class) Path project) throws IOException {
+        writeClasspath(project);
+        var config = project.resolve("yabuild_module.kts");
+        Files.writeString(config, Files.readString(config).replace("junit(\"test\") {",
+                "junit(\"test\") {\n        forks = \"2\"\n        reuseForks = false"));
+        Files.writeString(project.resolve("src/test/java/ExampleTest.java"), """
+                import java.nio.file.Files;
+                import java.nio.file.Path;
+                import org.junit.jupiter.api.*;
+                import org.junit.jupiter.params.ParameterizedTest;
+                import org.junit.jupiter.params.provider.ValueSource;
+                import java.util.List;
+
+                class ExampleTest {
+                    @ParameterizedTest(name = "same name")
+                    @ValueSource(ints = {1, 2})
+                    void invocation(int number) throws Exception {
+                        Files.createFile(Path.of("invocation-" + number));
+                        System.out.println("invocation log " + number);
+                    }
+
+                    @TestFactory
+                    List<DynamicTest> dynamic() {
+                        return List.of(DynamicTest.dynamicTest("same dynamic name", () -> Files.createFile(Path.of("dynamic-1"))),
+                                       DynamicTest.dynamicTest("same dynamic name", () -> Files.createFile(Path.of("dynamic-2"))));
+                    }
+                }
+                """);
+        var events = project.resolve("tests.jsonl");
+        assertThat(CLI.getCommandLine().execute("build", "-p", project.toString(),
+                "--events-file", events.toString(), "//:test")).isZero();
+        var mapper = new ObjectMapper();
+        var selectors = new HashMap<String, String>();
+        for (var line : Files.readAllLines(events)) {
+            var record = mapper.readTree(line);
+            if (!record.has("selector")) continue;
+            assertThat(record.path("id").asText()).startsWith("fork-");
+            var selector = record.path("selector").asText();
+            assertThat(selector).startsWith("[engine:");
+            selectors.put(record.path("name").asText() + ":" + selector.substring(selector.lastIndexOf('#')), selector);
+        }
+        for (var kind : List.of("invocation", "dynamic")) {
+            var first = project.resolve(kind + "-1");
+            var second = project.resolve(kind + "-2");
+            Files.delete(first);
+            Files.delete(second);
+            var selector = selectors.get((kind.equals("dynamic") ? "same dynamic name" : "same name") + ":#2]");
+            assertThat(selector).isNotNull();
+            assertThat(CLI.getCommandLine().execute("build", "-p", project.toString(),
+                    "--events-file", events.toString(), "--test-id", selector, "//:test")).isZero();
+            assertThat(first).doesNotExist();
+            assertThat(second).exists();
+            assertThat(Files.readAllLines(events).stream().filter(line -> line.contains("\"selector\":")).count())
+                    .isEqualTo(1);
+        }
+        var missing = selectors.get("same name:#2]").replace("#2]", "#3]");
+        assertThat(CLI.getCommandLine().execute("build", "-p", project.toString(),
+                "--events-file", events.toString(), "--test-id", missing, "//:test")).isNotZero();
+        assertThat(Files.readString(events)).contains("No test found with ID").doesNotContain("\"selector\":");
+    }
+
     private static void writeClasspath(Path project) throws IOException {
         String classpath = System.getProperty("surefire.test.class.path", System.getProperty("java.class.path"));
         Files.writeString(project.resolve("test.classpath"), Arrays.stream(classpath.split(Pattern.quote(File.pathSeparator)))

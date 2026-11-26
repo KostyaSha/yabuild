@@ -39,7 +39,8 @@ final class BuildProcess implements AutoCloseable {
         this.loading = loading;
     }
 
-    static BuildProcess create(Path directory, String task, int jobs, BuildSession session, String vmOption, List<String> rerun)
+    static BuildProcess create(Path directory, String task, int jobs, BuildSession session, String vmOption,
+                               List<String> rerun, String testId)
             throws IOException, com.intellij.execution.ExecutionException {
         Path file = Files.createTempFile("yabuild-events-", ".jsonl");
         try {
@@ -48,6 +49,7 @@ final class BuildProcess implements AutoCloseable {
                     .withParameters(loading ? "list" : "build", "-p", directory.toString(), "--events-file", file.toString());
             if (!loading) command.addParameters("-j", String.valueOf(jobs));
             if (!rerun.isEmpty()) command.addParameters("--rerun", String.join(",", rerun));
+            if (testId != null) command.addParameters("--test-id", testId);
             if (task != null) command.addParameter(task);
             var process = new KillableProcessHandler(command);
             process.addProcessListener(new ProcessListener() {
