@@ -57,6 +57,7 @@ final class BuildProcess implements AutoCloseable {
                     }
                 }
             });
+            session.bindProcess(process);
             return new BuildProcess(process, file, session, loading);
         } catch (IOException | com.intellij.execution.ExecutionException | RuntimeException e) {
             Files.deleteIfExists(file);

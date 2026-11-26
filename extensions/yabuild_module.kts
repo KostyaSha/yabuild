@@ -18,7 +18,7 @@ tasks {
         fromScope("main")
         javaOptions = listOf("-proc:none")
         moduleJars = listOf("//groovy-dsl:jar", "//kotlin-dsl:jar", "//core:jar", "//:core-deps",
-            "//:groovy-deps", "//:kotlin-deps", "//:extensions-deps")
+            "//:groovy-deps", "//:kotlin-deps", "//:extensions-deps", "//:test-deps")
         depends(moduleJars)
         kotlinCompilerJars = listOf("//:core-deps", "//:kotlin-deps")
         depends(kotlinCompilerJars)

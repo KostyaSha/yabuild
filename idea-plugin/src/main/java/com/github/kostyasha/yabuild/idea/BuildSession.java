@@ -6,6 +6,7 @@ import com.google.gson.JsonParser;
 import com.intellij.build.DefaultBuildDescriptor;
 import com.intellij.build.BuildViewManager;
 import com.intellij.build.BuildTreeConsoleView;
+import com.intellij.build.BuildTreeFilters;
 import com.intellij.build.ExecutionNode;
 import com.intellij.build.FilePosition;
 import com.intellij.build.events.MessageEvent;
@@ -16,6 +17,7 @@ import com.intellij.build.events.impl.SuccessResultImpl;
 import com.intellij.build.progress.BuildProgress;
 import com.intellij.build.progress.BuildProgressDescriptor;
 import com.intellij.build.progress.BuildProgressDescriptorImpl;
+import com.intellij.execution.process.ProcessHandler;
 import com.intellij.execution.process.ProcessOutputType;
 import com.intellij.icons.AllIcons;
 import com.intellij.openapi.actionSystem.ActionGroup;
@@ -23,6 +25,7 @@ import com.intellij.openapi.actionSystem.ActionUpdateThread;
 import com.intellij.openapi.actionSystem.AnActionEvent;
 import com.intellij.openapi.actionSystem.PlatformCoreDataKeys;
 import com.intellij.openapi.actionSystem.DefaultActionGroup;
+import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.project.DumbAwareAction;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.vfs.LocalFileSystem;
@@ -50,17 +53,24 @@ final class BuildSession {
     }
 
     volatile Map<String, TaskSource> declarations = Map.of();
+    private final Project project;
+    private final String title;
     private final BuildViewManager view;
+    private ProcessHandler process;
+    private TestRunSession tests;
     private final BuildProgress<BuildProgressDescriptor> root;
     private final Path directory;
     private final Map<String, BuildProgress<?>> active = new HashMap<>();
+    private final Map<String, BuildTestTree> testTrees = new HashMap<>();
     private volatile Set<String> runnablePaths = Set.of();
     private boolean header;
     private List<String> paths;
     IdeaSourceLayout sourceLayout;
 
     BuildSession(Project project, Path directory, String title, boolean loading, TaskActions actions) {
+        this.project = project;
         this.directory = directory;
+        this.title = title;
         var descriptor = new DefaultBuildDescriptor(new Object(), title, directory.toString(), System.currentTimeMillis());
         descriptor.setActivateToolWindowWhenAdded(!loading);
         descriptor.setActivateToolWindowWhenFailed(true);
@@ -130,6 +140,10 @@ final class BuildSession {
         };
     }
 
+    void bindProcess(ProcessHandler handler) {
+        process = handler;
+    }
+
     void event(String line) throws IOException {
         JsonObject record = JsonParser.parseString(line).getAsJsonObject();
         String type = record.get("type").getAsString();
@@ -163,6 +177,9 @@ final class BuildSession {
                 declarations = Collections.unmodifiableMap(sources);
                 runnablePaths = Set.copyOf(paths);
             }
+            case "test" -> {
+                testEvent(path, record);
+            }
             case "message" -> {
                 var node = path == null ? root : task(path);
                 showMessage(node, directory, record);
@@ -173,6 +190,8 @@ final class BuildSession {
                     ProcessOutputType.STDOUT);
             case "finished" -> {
                 var node = task(path);
+                var tree = testTrees.remove(path);
+                if (tree != null) tree.cancel();
                 String result = record.get("result").getAsString();
                 var outcome = switch (result) {
                     case "SUCCESS", "UPTODATE" -> new SuccessResultImpl(result.equals("UPTODATE"));
@@ -184,6 +203,32 @@ final class BuildSession {
                 active.remove(path);
             }
         }
+    }
+
+    private void testEvent(String path, JsonObject record) throws IOException {
+        String kind = record.get("kind").getAsString();
+        switch (kind) {
+            case "RUN_STARTED" -> {
+                testTrees.put(path, new BuildTestTree(task(path)));
+                if (tests == null) {
+                    // Keep passed and skipped tests visible in this build without changing IDEA's saved filter.
+                    ApplicationManager.getApplication().invokeLater(() -> {
+                        var build = view.getBuildView(root.getId());
+                        if (build != null) build.addFilter(BuildTreeFilters.getSUCCESSFUL_STEPS_FILTER());
+                    }, project.getDisposed());
+                    tests = TestRunSession.open(project, title + " · Tests", process);
+                }
+            }
+            case "RUN_FINISHED" -> {
+                var tree = testTrees.remove(path);
+                if (tree != null) tree.finish(record);
+            }
+            default -> {
+                var tree = testTrees.get(path);
+                if (tree != null) tree.event(kind, record);
+            }
+        }
+        if (tests != null) tests.event(path, record);
     }
 
     static void showMessage(BuildProgress<?> node, Path directory, JsonObject record) {
@@ -210,11 +255,15 @@ final class BuildSession {
         if (!header || (loading && paths == null) || !active.isEmpty()) {
             throw new IOException("Incomplete YABuild event stream");
         }
+        if (tests != null) tests.finish(0);
         root.finish();
         return paths;
     }
 
     void abort(String error) {
+        if (tests != null) tests.finish(1);
+        testTrees.values().forEach(BuildTestTree::cancel);
+        testTrees.clear();
         active.forEach((path, node) -> node.cancel(System.currentTimeMillis(), path));
         if (error == null) {
             root.cancel();

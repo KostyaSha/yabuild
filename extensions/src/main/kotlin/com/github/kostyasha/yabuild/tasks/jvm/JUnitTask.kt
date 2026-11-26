@@ -29,18 +29,24 @@ class JUnitTask : JvmSourceTask() {
         } catch (e: IOException) {
             throw YABuildException("JUnit tests failed in ${module.getPath()}: ${e.message}", e)
         }
-        runJUnit(module, base, javaHome, classes, scope.resources.map(base::resolve) + libraries(base))
+        runJUnit(module, getFullPath(), base, javaHome, classes, scope.resources.map(base::resolve) + libraries(base))
     }
 }
 
-internal fun runJUnit(module: Module, base: File, javaHome: String, classes: File, libraries: List<File>) {
+internal fun runJUnit(module: Module, task: String, base: File, javaHome: String, classes: File, libraries: List<File>) {
     val classpath = (listOf(classes) + libraries).distinct().joinToString(File.pathSeparator) { it.path }
+    val arguments = listOf(
+        "org.junit.platform.console.ConsoleLauncher", "execute",
+        "--disable-banner", "--disable-ansi-colors", "--details=summary", "--fail-if-no-tests",
+        "--include-classname=.*", "--scan-class-path=${classes.path}"
+    )
     try {
-        runJdkTool(base, javaHome, "java", listOf(
-            "-ea", "-cp", classpath, "org.junit.platform.console.ConsoleLauncher", "execute",
-            "--disable-banner", "--disable-ansi-colors", "--details=summary", "--fail-if-no-tests",
-            "--include-classname=.*", "--scan-class-path=${classes.path}"
-        ))
+        val logger = module.project.buildLogger
+        if (logger.reportsTests()) {
+            JUnitEvents(task, logger).run(base, javaHome, classpath, arguments)
+        } else {
+            runJdkTool(base, javaHome, "java", listOf("-ea", "-cp", classpath) + arguments)
+        }
     } catch (e: IOException) {
         throw YABuildException("JUnit tests failed in ${module.getPath()}: ${e.message}", e)
     }

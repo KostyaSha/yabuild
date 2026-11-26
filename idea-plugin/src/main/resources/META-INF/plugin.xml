@@ -6,6 +6,10 @@
     <idea-version since-build="262" until-build="262.*"/>
     <depends>com.intellij.modules.platform</depends>
     <depends>com.intellij.java</depends>
+    <dependencies>
+        <module name="intellij.platform.smRunner"/>
+        <module name="intellij.platform.testRunner"/>
+    </dependencies>
     <description>Load YABuild tasks and run them with per-task output in the Build window.</description>
     <extensions defaultExtensionNs="com.intellij">
         <fileType name="YABuild" language="YABuild" implementationClass="com.github.kostyasha.yabuild.idea.YabuildFileType"

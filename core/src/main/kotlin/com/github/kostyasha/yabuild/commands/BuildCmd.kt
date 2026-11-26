@@ -84,13 +84,13 @@ open class BuildCmd : Callable<Int> {
                 throw CommandLine.ParameterException(spec.commandLine(), "--events-file and --log-file must use separate files")
             }
             Files.newBufferedWriter(eventsPath).use { stream ->
-                val events = BuildEventWriter(stream)
-                if (file == null) return build(events, events)
+                if (file == null) {
+                    val events = BuildEventWriter(stream)
+                    return build(events, events)
+                }
                 ConsoleBuildLogger(Writer.nullWriter(), false, file).use { plain ->
-                    return build(BuildLogger { event ->
-                        events.emit(event)
-                        plain.emit(event)
-                    }, events)
+                    val events = BuildEventWriter(stream, plain)
+                    return build(events, events)
                 }
             }
         }

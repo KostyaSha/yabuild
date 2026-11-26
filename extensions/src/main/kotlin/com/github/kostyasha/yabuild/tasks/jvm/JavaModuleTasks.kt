@@ -183,7 +183,7 @@ class JvmModuleTestTask : AbstractTask() {
         val mainResources = requireNotNull(module.getTask("resources")).dir("resources").absoluteFile
         val classpath = listOf(testResources, mainResources, main.dir("classes").absoluteFile) +
             tests.libraries(base) + main.libraries(base)
-        runJUnit(module, base, tests.javaHome, testClasses, classpath)
+        runJUnit(module, getFullPath(), base, tests.javaHome, testClasses, classpath)
     }
 }
 

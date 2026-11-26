@@ -44,6 +44,7 @@
                                 <pathconvert property="idea.classpath">
                                     <fileset dir="${idea.home}/lib" includes="*.jar"/>
                                     <fileset dir="${idea.home}/plugins/java/lib" includes="*.jar,modules/*.jar"/>
+                                    <fileset dir="${idea.home}/plugins/platform-testRunner-plugin/lib" includes="modules/*.jar"/>
                                 </pathconvert>
                             </target>
                         </configuration>

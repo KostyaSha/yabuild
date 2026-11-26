@@ -100,7 +100,11 @@ abstract class JvmSourceTask : AbstractTask() {
 }
 
 internal fun runJdkTool(directory: File, javaHome: String, tool: String, arguments: List<String>) {
+    OsUtils.execCmd(directory, *jdkCommand(directory, javaHome, tool, arguments).toTypedArray())
+}
+
+internal fun jdkCommand(directory: File, javaHome: String, tool: String, arguments: List<String>): List<String> {
     val executable = if (File.separatorChar == '\\') "$tool.exe" else tool
     val command = directory.resolve(javaHome).resolve("bin/$executable").path
-    OsUtils.execCmd(directory, *(listOf(command) + arguments).toTypedArray())
+    return listOf(command) + arguments
 }

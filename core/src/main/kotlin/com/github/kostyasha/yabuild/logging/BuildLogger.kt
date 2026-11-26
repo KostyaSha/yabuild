@@ -16,11 +16,26 @@ sealed interface BuildEvent {
         val declaration: TaskDeclaration? = null
     ) : BuildEvent
     data class Finished(val task: String, val result: TaskResult) : BuildEvent
+    data class Test(
+        val task: String,
+        val kind: Kind,
+        val id: String? = null,
+        val parentId: String? = null,
+        val name: String? = null,
+        val suite: Boolean = false,
+        val durationMillis: Long? = null,
+        val text: String? = null,
+        val details: String? = null,
+        val stderr: Boolean = false
+    ) : BuildEvent {
+        enum class Kind { RUN_STARTED, RUN_FINISHED, STARTED, FINISHED, FAILED, SKIPPED, OUTPUT }
+    }
 }
 
 /** Events may arrive concurrently from task workers and input preparation. */
 fun interface BuildLogger {
     fun emit(event: BuildEvent)
+    fun reportsTests(): Boolean = false
 }
 
 /** Adapts task and process output to complete UTF-8 lines before other tasks can interleave. */
