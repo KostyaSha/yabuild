@@ -3,18 +3,23 @@ package com.github.kostyasha.yabuild.tasks.maven;
 import com.github.kostyasha.yabuild.api.AbstractTask;
 import com.github.kostyasha.yabuild.api.Input;
 import com.github.kostyasha.yabuild.api.Output;
+import com.github.kostyasha.yabuild.api.Project;
 import com.github.kostyasha.yabuild.api.io.Product;
 import com.github.kostyasha.yabuild.dsl.Task;
 import com.github.kostyasha.yabuild.exceptions.YABuildException;
+import org.apache.commons.codec.digest.DigestUtils;
 
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.channels.FileChannel;
+import java.nio.channels.OverlappingFileLockException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -24,6 +29,10 @@ import java.util.List;
 public class MavenRepoTask extends AbstractTask {
     @Input(required = false)
     public MavenRepo mavenRepo = MavenRepo.MAVEN_CENTRAL;
+
+    @Input(required = false)
+    public String cacheDirectory = Path.of(System.getProperty("user.home"), Project.CONFIG_DIR_HOME,
+            "cache", "maven").toString();
 
     @Input
     public List<String> artifacts;
@@ -39,11 +48,27 @@ public class MavenRepoTask extends AbstractTask {
                 .connectTimeout(Duration.ofSeconds(60))
                 .build();
         var downloads = new ArrayList<Product>();
+        String repoId = mavenRepo.getId();
+        if (repoId == null || !repoId.matches("[A-Za-z0-9_.-]+") || repoId.equals(".") || repoId.equals("..")) {
+            throw new YABuildException("Invalid Maven repository ID: " + repoId);
+        }
+        String url = mavenRepo.getUrl();
+        URI repository = URI.create(url.endsWith("/") ? url : url + "/").normalize();
+        // The same ID can be configured with different repository URLs in different projects.
+        Path repositoryCache = getModule().dir("").toPath().resolve(cacheDirectory).toAbsolutePath().normalize()
+                .resolve(repoId).resolve(DigestUtils.sha256Hex(repository.toASCIIString()));
         for (MavenArtifact artifact : coordinates) {
-            var path = dir("tmp").toPath().resolve(artifact.getPath());
             try {
-                download(client, artifact, path);
-                downloads.add(Product.newProduct(path.toFile()).fingerprint());
+                URI uri = repository.resolve(artifact.getPath());
+                if (artifact.version.endsWith("-SNAPSHOT")) {
+                    Path path = dir("tmp").toPath().resolve(artifact.getPath());
+                    download(client, uri, path);
+                    downloads.add(Product.newProduct(path.toFile()).fingerprint());
+                } else {
+                    Path path = repositoryCache.resolve(artifact.getPath());
+                    Path metadata = repositoryCache.resolve(".metadata").resolve(artifact.getPath());
+                    downloads.add(cachedArtifact(client, uri, path, metadata));
+                }
             } catch (IOException e) {
                 throw new YABuildException("Cannot download " + artifact.getPath() + " from " + mavenRepo.getUrl(), e);
             }
@@ -52,11 +77,36 @@ public class MavenRepoTask extends AbstractTask {
         out.forEach(this::logln);
     }
 
-    private void download(HttpClient client, MavenArtifact artifact, Path path)
+    private Product cachedArtifact(HttpClient client, URI uri, Path path, Path metadata)
             throws IOException, InterruptedException {
-        var baseUrl = mavenRepo.getUrl();
-        var separator = baseUrl.endsWith("/") ? "" : "/";
-        var uri = URI.create(baseUrl + separator + artifact.getPath());
+        Files.createDirectories(metadata.getParent());
+        Path checksum = metadata.resolveSibling(metadata.getFileName() + ".sha1");
+        Path lockFile = metadata.resolveSibling(metadata.getFileName() + ".lock");
+        try (var channel = FileChannel.open(lockFile, StandardOpenOption.CREATE, StandardOpenOption.WRITE)) {
+            while (true) {
+                try (var lock = channel.tryLock()) {
+                    if (lock != null) {
+                        if (Files.isRegularFile(path) && Files.isRegularFile(checksum)) {
+                            var cached = Product.newProduct(path.toFile()).fingerprint();
+                            if (cached.getDigestHex().equals(Files.readString(checksum))) {
+                                return cached;
+                            }
+                        }
+                        download(client, uri, path);
+                        var downloaded = Product.newProduct(path.toFile()).fingerprint();
+                        Files.writeString(checksum, downloaded.getDigestHex());
+                        return downloaded;
+                    }
+                } catch (OverlappingFileLockException ignored) {
+                    // Another task in this JVM holds the lock, possibly in another class loader.
+                }
+                Thread.sleep(50);
+            }
+        }
+    }
+
+    private void download(HttpClient client, URI uri, Path path)
+            throws IOException, InterruptedException {
         var request = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(60)).GET().build();
         var response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
         try (var body = response.body()) {
@@ -66,8 +116,10 @@ public class MavenRepoTask extends AbstractTask {
             Files.createDirectories(path.getParent());
             Path temporary = Files.createTempFile(path.getParent(), "download-", ".tmp");
             try {
-                Files.copy(body, temporary, StandardCopyOption.REPLACE_EXISTING);
-                Files.move(temporary, path, StandardCopyOption.REPLACE_EXISTING);
+                if (Files.copy(body, temporary, StandardCopyOption.REPLACE_EXISTING) == 0) {
+                    throw new IOException("Empty Maven artifact " + uri);
+                }
+                Files.move(temporary, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             } finally {
                 Files.deleteIfExists(temporary);
             }

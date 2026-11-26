@@ -2,6 +2,8 @@
 
 `MavenRepoTask` downloads Maven artifacts and returns file products that other tasks can use as inputs. The default repository is Maven Central. You can set the task's `mavenRepo` input to a `MavenRepo(id, url)` for another HTTP or HTTPS repository.
 
+Projects share downloaded release artifacts under `~/.yabuild/cache/maven/<repo-id>/`. Each repository URL gets its own subdirectory so repositories with the same ID can serve different files. YABuild checks cached files before reusing them and downloads missing or damaged entries again. Set the task's `cacheDirectory` input to use another location. Snapshot artifacts use the task's local directory so one project's refresh does not change another project's files.
+
 A project can keep coordinates in `libs.versions.toml` at its root. The catalog also accepts `gradle/libs.versions.toml` when the root file is absent. Library aliases can use coordinates directly, an inline `module`, or separate `group` and `name` fields. Bundles list library aliases in classpath order.
 
 ```toml

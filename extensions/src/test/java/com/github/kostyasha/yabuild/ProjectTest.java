@@ -189,6 +189,7 @@ public class ProjectTest {
                 });
                 server.start();
                 download.mavenRepo = new MavenRepo("test", "http://127.0.0.1:" + server.getAddress().getPort());
+                download.cacheDirectory = tempDir.resolve("maven-cache").toString();
                 return project.startTask(target);
             } catch (java.net.URISyntaxException e) {
                 throw new IOException(e);

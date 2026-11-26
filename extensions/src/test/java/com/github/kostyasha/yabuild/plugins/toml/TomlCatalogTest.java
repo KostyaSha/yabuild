@@ -60,7 +60,7 @@ class TomlCatalogTest {
                 assertDownload(project, "//groovy:deps", repo, TaskResult.SUCCESS, "one-2.0.jar", "two-1.0.jar");
                 assertDownload(project, "//kotlin:deps", repo, TaskResult.UPTODATE, "three-1.0.jar");
             }
-            assertThat(requests.get()).isEqualTo(5);
+            assertThat(requests.get()).isEqualTo(4);
         } finally {
             server.stop(0);
         }
@@ -88,6 +88,7 @@ class TomlCatalogTest {
             throws IOException {
         var download = (MavenRepoTask) project.getModuleRegistry().getTask(path);
         download.mavenRepo = repo;
+        download.cacheDirectory = project.file("maven-cache").getAbsolutePath();
         assertThat(project.startTask(path).getResult()).isEqualTo(expected);
         assertThat((List<?>) download.getOutput()).hasSize(files.length);
         var products = (List<?>) download.getOutput();
