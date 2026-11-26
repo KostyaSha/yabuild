@@ -4,7 +4,7 @@
 This is PoC multi-lang multi-tool build tool, in a simple words a skeleton-puzzler allows to create tree (or like it modern to say nowadays "pipeline") of tasks.
 There are a few fundamental things:
 - tasks can return to each other any types of objects.
-- tasks can be incremental. Such tasks can find what inputs are changed, maintain it's content and return result.
+- tasks can be incremental. Such tasks can find what inputs are changed, maintain it's content and return result. [Task implementation changes](docs/task-versioning.md)
 - tasks are absolutely not java specific, if you want to work with java - use maven or gradle.
 - `Product` is a special Input/Output type which consists from File + metadata.
 - simple build process: do only what you need to achieve goal of task.
@@ -28,7 +28,7 @@ There are a few fundamental things:
   - `Product` is and object which check whether it's metadata or file checksum changed. There are a lot of cases when the file is not changed, but dependent incremental tasks need rebuild some info.
 - Enhance the readability of the build with clear method names and object builders. That also should to have javadocs.
 - Build process debugging as a regular java project (in comparison to gradle with hundreds of calls in a stacktrace).
-- ATM various things (fields initialization, task old state load) implemented as API in a sequential way and could be paralleled in the future.
+- Independent tasks can run in parallel. [Parallel builds](docs/parallel-builds.md)
 
 ## Known limitations
 - code completion with `.gdsl`, but it has limitations.
@@ -78,15 +78,9 @@ Execution order:
 Total execution time: 16 ms
 ```
 
-### Parallel builds
-
-`build --jobs 4 //:package` runs up to four independent tasks concurrently. The default is one worker and uses the sequential executor. A consumer starts once all its prerequisites have succeeded or been found up to date. A failed prerequisite blocks its consumers.
-
-While tasks run, a separate thread binds ready inputs of waiting tasks. A task reference becomes ready after its producer completes. A provider implementing `TaskInstancesDependency` can list its producers or return an empty list for an independent input. Opaque providers and filesystem builders wait for the task’s dependencies. Both schedulers use the same incremental state and support `--explain`.
-
 ### Build output
 
-`build --jobs 4 //:package` shows active tasks on separate status rows in an interactive terminal. When the list exceeds the display height, the last row shows how many additional tasks are active. Tasks can call `progress("Downloaded 3 of 8 layers")` to replace their status. `logln(...)` and completed lines written to the task’s `getPrintStream()` appear above the active rows with the task path.
+A parallel build shows active tasks on separate status rows in an interactive terminal. When the list exceeds the display height, the last row shows how many additional tasks are active. Tasks can call `progress("Downloaded 3 of 8 layers")` to replace their status. `logln(...)` and completed lines written to the task’s `getPrintStream()` appear above the active rows with the task path.
 
 CI and redirected output automatically use ordinary lines. Select a mode explicitly with `--console=plain` or `--console=rich`. Add `--log-file build.log` in either mode to append the build events, task output and explanations to a plain UTF-8 file.
 
@@ -101,37 +95,3 @@ java -jar extensions/target/extensions-1.0-SNAPSHOT-jar-with-dependencies.jar bu
 ```
 
 After changing `src/files/test.txt`, the explanation includes `Input 'inputFiles': contents changed for 'test.txt'.` File paths are relative to their destination in the input collection. A destination rename appears as a removal and an addition.
-
-### Task implementation changes
-
-Choose how YABuild detects implementation changes with the task annotation:
-
-- `@Task` or `@Task(version = Task.AUTO_VERSION)` uses automatic class checksums.
-- `@Task(version = 3)` uses a manual version. Increment the number after changing the task or its helpers. This mode skips the implementation scan.
-
-Both modes check declared inputs and recorded outputs. Switching modes triggers one execution and appears in `build --explain`.
-
-The default automatic strategy saves SHA-256 checksums of the task class and the classes it references, following helper references transitively. It reads individual class entries from directories and JARs. Tasks using the same strategy share a project-local cache of checksums and dependencies. For classes compiled from Groovy DSL scripts, the checksum excludes debug locations, so moving an unrelated declaration between lines does not invalidate the task.
-
-For example, `build --explain` reports `Implementation class 'library.Shared': checksum changed.` An older state without checksums gets its initial snapshot on the next automatic build.
-
-Tracking follows static bytecode references at class granularity. A change to any method in a referenced class can invalidate its consumers. Declare helpers selected solely through reflection or service lookup as inputs, track them with a custom strategy, or use manual versioning. The traversal skips JDK classes and stops at the Groovy runtime and the build engine's project, module, and task APIs. Existing always-run tasks and closures keep their execution policy.
-
-To choose another checksum algorithm for one task, extend `ImplementationClasses` and select it in the annotation. This Groovy example keeps the built-in dependency traversal and cache.
-
-```groovy
-import com.github.kostyasha.yabuild.build.ImplementationClasses
-import com.github.kostyasha.yabuild.dsl.Task
-import org.apache.commons.codec.digest.DigestUtils
-
-class Sha512Classes extends ImplementationClasses {
-    @Override protected String checksum(byte[] bytes) { DigestUtils.sha512Hex(bytes) }
-}
-
-@Task(strategy = Sha512Classes)
-class PackageTask extends com.github.kostyasha.yabuild.api.AbstractTask {
-    void doBuild() { /* package the outputs */ }
-}
-```
-
-For a different way of finding dependencies, implement `com.github.kostyasha.yabuild.api.TaskVersionStrategy` directly. Its `snapshot(task)` returns a map from stable input names to fingerprints. Give the strategy a public no-argument constructor. Selecting a different strategy class triggers one rebuild, and `--explain` names both strategies.
