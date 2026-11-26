@@ -2,7 +2,7 @@
     <id>com.github.kostyasha.yabuild</id>
     <name>YABuild</name>
     <vendor>KostyaSha</vendor>
-    <version>1.0.12</version>
+    <version>1.0.13</version>
     <idea-version since-build="262" until-build="262.*"/>
     <depends>com.intellij.modules.platform</depends>
     <depends>com.intellij.java</depends>

@@ -58,8 +58,9 @@ final class AutoSync implements AutoCloseable {
     }
 
     private static boolean isScript(Path root, String file) {
-        if (!file.endsWith(".groovy") && !file.endsWith(".kts")) return false;
         Path path = Path.of(file);
+        if (path.equals(root.resolve(BuildProcess.WRAPPER_NAME))) return true;
+        if (!file.endsWith(".groovy") && !file.endsWith(".kts")) return false;
         if (!path.startsWith(root)) return false;
         for (Path part : root.relativize(path)) {
             if (IGNORED.contains(part.toString())) return false;

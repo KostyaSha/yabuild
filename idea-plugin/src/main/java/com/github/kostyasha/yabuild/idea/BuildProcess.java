@@ -24,6 +24,8 @@ import java.util.List;
 import java.util.function.BooleanSupplier;
 
 final class BuildProcess implements AutoCloseable {
+    static final String WRAPPER_NAME = SystemInfo.isWindows ? "yabuildw.cmd" : "yabuildw";
+
     final KillableProcessHandler process;
     private final Path file;
     private final BuildSession session;
@@ -40,19 +42,12 @@ final class BuildProcess implements AutoCloseable {
             throws IOException, com.intellij.execution.ExecutionException {
         Path file = Files.createTempFile("yabuild-events-", ".jsonl");
         try {
-            var plugin = PluginManagerCore.getPlugin(PluginId.getId("com.github.kostyasha.yabuild"));
-            Path cli = plugin.getPluginPath().resolve("cli/yabuild.jar");
-            String jdk = EnvironmentUtil.getEnvironmentMap().get("JAVA_HOME");
-            String java = SystemInfo.isWindows ? "java.exe" : "java";
-            if (jdk != null && !jdk.isBlank()) java = Path.of(jdk, "bin", java).toString();
             boolean loading = task == null && rerun.isEmpty();
-            var command = new GeneralCommandLine(java, "-jar", cli.toString(),
-                    loading ? "list" : "build", "-p", directory.toString(), "--events-file", file.toString())
-                    .withWorkingDirectory(directory).withCharset(StandardCharsets.UTF_8);
+            var command = launcher(directory, vmOption)
+                    .withParameters(loading ? "list" : "build", "-p", directory.toString(), "--events-file", file.toString());
             if (!loading) command.addParameters("-j", String.valueOf(jobs));
             if (!rerun.isEmpty()) command.addParameters("--rerun", String.join(",", rerun));
             if (task != null) command.addParameter(task);
-            if (vmOption != null) command.getParametersList().prepend(vmOption);
             var process = new KillableProcessHandler(command);
             process.addProcessListener(new ProcessListener() {
                 @Override
@@ -63,10 +58,34 @@ final class BuildProcess implements AutoCloseable {
                 }
             });
             return new BuildProcess(process, file, session, loading);
-        } catch (com.intellij.execution.ExecutionException | RuntimeException e) {
+        } catch (IOException | com.intellij.execution.ExecutionException | RuntimeException e) {
             Files.deleteIfExists(file);
             throw e;
         }
+    }
+
+    private static GeneralCommandLine launcher(Path directory, String vmOption) throws IOException {
+        var command = new GeneralCommandLine().withWorkingDirectory(directory).withCharset(StandardCharsets.UTF_8);
+        Path wrapper = directory.resolve(WRAPPER_NAME);
+        if (Files.isRegularFile(wrapper)) {
+            if (!SystemInfo.isWindows && !Files.isExecutable(wrapper)) {
+                throw new IOException("YABuild wrapper is not executable: " + wrapper);
+            }
+            command.setExePath(wrapper.toString());
+            if (vmOption != null) {
+                String inherited = command.getEffectiveEnvironment().get("JDK_JAVA_OPTIONS");
+                command.withEnvironment("JDK_JAVA_OPTIONS", inherited == null ? vmOption : inherited + " " + vmOption);
+            }
+            return command;
+        }
+
+        var plugin = PluginManagerCore.getPlugin(PluginId.getId("com.github.kostyasha.yabuild"));
+        Path cli = plugin.getPluginPath().resolve("cli/yabuild.jar");
+        String jdk = EnvironmentUtil.getEnvironmentMap().get("JAVA_HOME");
+        String java = SystemInfo.isWindows ? "java.exe" : "java";
+        command.setExePath(jdk == null || jdk.isBlank() ? java : Path.of(jdk, "bin", java).toString());
+        if (vmOption != null) command.addParameter(vmOption);
+        return command.withParameters("-jar", cli.toString());
     }
 
     List<String> await(BooleanSupplier disposed) throws IOException {
