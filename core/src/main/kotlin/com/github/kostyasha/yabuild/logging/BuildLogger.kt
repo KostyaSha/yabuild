@@ -1,6 +1,7 @@
 package com.github.kostyasha.yabuild.logging
 
 import com.github.kostyasha.yabuild.api.TaskResult
+import com.github.kostyasha.yabuild.dsl.TaskDeclaration
 import java.io.ByteArrayOutputStream
 import java.io.OutputStream
 import java.io.PrintStream
@@ -8,7 +9,12 @@ import java.io.PrintStream
 sealed interface BuildEvent {
     data class Progress(val task: String, val detail: String) : BuildEvent
     data class InputPrepared(val task: String, val field: String) : BuildEvent
-    data class Message @JvmOverloads constructor(val task: String?, val text: String, val isError: Boolean = false) : BuildEvent
+    data class Message @JvmOverloads constructor(
+        val task: String?,
+        val text: String,
+        val isError: Boolean = false,
+        val declaration: TaskDeclaration? = null
+    ) : BuildEvent
     data class Finished(val task: String, val result: TaskResult) : BuildEvent
 }
 

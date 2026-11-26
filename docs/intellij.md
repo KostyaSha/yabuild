@@ -6,6 +6,8 @@ Open **View → Tool Windows → YABuild**. Click **Load tasks** to evaluate the
 
 Select a task and click **Run**, or double-click it. **Jobs** controls the maximum number of parallel tasks and defaults to one. In the **Build** window, select a task row to read its output. The build root contains project diagnostics and direct process output. Use the IDE's background task indicator to cancel a running command.
 
+When a task fails, double-click its error in the **Build** tree to open the DSL file at the registration line. For a task registered through `include`, this opens the included script.
+
 ## Build the ZIP
 
 Run the Maven wrapper from the repository root. Set `idea.home` to the IDEA installation containing `lib/`, and `idea.javac` to a compiler that can read its platform classes. For example, on macOS:
@@ -27,7 +29,7 @@ Both `list -p ROOT` and `build -p ROOT [-j N] //module:task` accept `--events-fi
 | `tasks` | `paths` | Complete sorted list of runnable task paths, emitted after successful project loading |
 | `progress` | `task`, `detail` | Create or update a task row, including during early input preparation |
 | `inputPrepared` | `task`, `field` | An input is ready |
-| `message` | `task`, `text` | Append output to the task, or to the build root when `task` is null |
+| `message` | `task`, `text`, optional `declaration` | Append output to the task, or to the build root when `task` is null. A task failure with a known declaration includes its DSL `file` (relative to the selected build root where possible) and one-based `line` inside `declaration`. |
 | `finished` | `task`, `result` | Close the task row with `SUCCESS`, `UPTODATE`, or `FAIL` |
 
 The process exit code gives the overall command result, including failures before tasks start. A reader must keep a partial UTF-8 line until its newline arrives and drain the file once more after process exit. Ordering is preserved within the stream. Events from concurrent tasks can interleave.

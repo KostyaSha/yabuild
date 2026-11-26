@@ -5,6 +5,8 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.intellij.build.DefaultBuildDescriptor;
 import com.intellij.build.BuildViewManager;
+import com.intellij.build.FilePosition;
+import com.intellij.build.events.MessageEvent;
 import com.intellij.build.progress.BuildProgress;
 import com.intellij.build.progress.BuildProgressDescriptor;
 import com.intellij.build.progress.BuildProgressDescriptorImpl;
@@ -20,11 +22,13 @@ import java.util.Map;
 
 final class BuildSession {
     private final BuildProgress<BuildProgressDescriptor> root;
+    private final Path directory;
     private final Map<String, BuildProgress<?>> active = new HashMap<>();
     private boolean header;
     private List<String> paths;
 
     BuildSession(Project project, Path directory, String title, boolean loading) {
+        this.directory = directory;
         var descriptor = new DefaultBuildDescriptor(new Object(), title, directory.toString(), System.currentTimeMillis());
         descriptor.setActivateToolWindowWhenAdded(!loading);
         descriptor.setActivateToolWindowWhenFailed(true);
@@ -50,7 +54,7 @@ final class BuildSession {
             }
             case "message" -> {
                 var node = path == null ? root : task(path);
-                node.output(record.get("text").getAsString() + "\n", ProcessOutputType.STDOUT);
+                showMessage(node, directory, record);
             }
             case "progress" -> task(path).progress(path + "  " + record.get("detail").getAsString());
             case "inputPrepared" -> task(path).output("Prepared input '" + record.get("field").getAsString() + "'\n",
@@ -67,6 +71,17 @@ final class BuildSession {
                 }
                 active.remove(path);
             }
+        }
+    }
+
+    static void showMessage(BuildProgress<?> node, Path directory, JsonObject record) {
+        String text = record.get("text").getAsString();
+        node.output(text + "\n", ProcessOutputType.STDOUT);
+        JsonObject declaration = record.getAsJsonObject("declaration");
+        if (declaration != null) {
+            Path file = directory.resolve(declaration.get("file").getAsString()).normalize();
+            int line = declaration.get("line").getAsInt();
+            node.fileMessage(text, text, MessageEvent.Kind.ERROR, new FilePosition(file, line - 1, 0));
         }
     }
 

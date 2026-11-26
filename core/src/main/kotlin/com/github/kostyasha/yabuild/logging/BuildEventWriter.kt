@@ -16,7 +16,15 @@ internal class BuildEventWriter(private val writer: Writer) : BuildLogger {
     override fun emit(event: BuildEvent) = write(when (event) {
         is BuildEvent.Progress -> mapOf("type" to "progress", "task" to event.task, "detail" to event.detail)
         is BuildEvent.InputPrepared -> mapOf("type" to "inputPrepared", "task" to event.task, "field" to event.field)
-        is BuildEvent.Message -> mapOf("type" to "message", "task" to event.task, "text" to event.text)
+        is BuildEvent.Message -> buildMap {
+            put("type", "message")
+            put("task", event.task)
+            put("text", event.text)
+            val source = event.declaration
+            if (source?.line != null) {
+                put("declaration", mapOf("file" to source.file.invariantSeparatorsPath, "line" to source.line))
+            }
+        }
         is BuildEvent.Finished -> mapOf("type" to "finished", "task" to event.task, "result" to event.result.name)
     })
 

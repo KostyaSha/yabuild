@@ -21,5 +21,5 @@ abstract class TaskExecutor(fieldsProcessor: FieldsProcessor) {
 internal fun AbstractTask.failureMessage(error: Throwable, operation: String = "Failed"): BuildEvent.Message {
     val location = declaration?.let { " (declared at $it)" }.orEmpty()
     val cause = ExceptionUtils.getRootCause(error) ?: error
-    return BuildEvent.Message(getFullPath(), "$operation$location: $cause", isError = true)
+    return BuildEvent.Message(getFullPath(), "$operation$location: $cause", isError = true, declaration = declaration)
 }
