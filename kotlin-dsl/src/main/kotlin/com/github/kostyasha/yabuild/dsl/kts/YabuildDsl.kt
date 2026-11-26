@@ -15,15 +15,32 @@ import javax.script.ScriptEngineManager
 import java.io.File
 import javax.script.SimpleBindings
 import kotlin.reflect.KClass
+import kotlin.script.experimental.api.ResultValue
+import kotlin.script.experimental.api.ScriptCompilationConfiguration
+import kotlin.script.experimental.api.ScriptDiagnostic
+import kotlin.script.experimental.api.ScriptEvaluationConfiguration
+import kotlin.script.experimental.api.implicitReceivers
+import kotlin.script.experimental.api.valueOr
+import kotlin.script.experimental.host.FileScriptSource
+import kotlin.script.experimental.jvm.baseClassLoader
+import kotlin.script.experimental.jvm.dependenciesFromClassloader
+import kotlin.script.experimental.jvm.jvm
+import kotlin.script.experimental.jvmhost.BasicJvmScriptingHost
+
+private val scriptCaller = StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE)
 
 object YabuildDsl {
-    private val scriptCaller = StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE)
     private val currentModule = ThreadLocal<ModuleDsl>()
 
     private val currentProject = ThreadLocal<ProjectSpec>()
 
     internal fun runProjectScript(file: File) =
-        evaluate(file, currentProject, ProjectSpec())
+        evaluate(file, currentProject, ProjectSpec()) {
+            val engine = checkNotNull(ScriptEngineManager().getEngineByExtension("kts")) {
+                "Kotlin script engine is missing"
+            }
+            engine.eval(file.readText(), SimpleBindings())
+        }
 
     @JvmStatic
     fun project(action: ProjectDsl.() -> Unit) {
@@ -33,16 +50,29 @@ object YabuildDsl {
 
     @JvmStatic
     fun runModuleScript(scriptFile: File, module: Module, modulesSpecLoader: ModulesSpecLoader): ModuleSpec =
-        evaluate(scriptFile, currentModule, ModuleDsl(module, modulesSpecLoader, scriptFile)).moduleSpec
+        evaluate(scriptFile, currentModule, ModuleDsl(module, modulesSpecLoader, scriptFile)) { moduleDsl ->
+            val classLoader = Thread.currentThread().contextClassLoader
+            val compilation = ScriptCompilationConfiguration {
+                implicitReceivers(ModuleDsl::class)
+                jvm { dependenciesFromClassloader(classLoader = classLoader, wholeClasspath = true, unpackJarCollections = true) }
+            }
+            val evaluation = ScriptEvaluationConfiguration {
+                implicitReceivers(moduleDsl)
+                jvm { baseClassLoader(classLoader) }
+            }
+            val result = BasicJvmScriptingHost().eval(FileScriptSource(scriptFile), compilation, evaluation).valueOr { failure ->
+                val errors = failure.reports.filter { it.severity >= ScriptDiagnostic.Severity.ERROR }
+                throw YABuildException(errors.joinToString("\n") { it.render() }, errors.firstNotNullOfOrNull { it.exception })
+            }
+            val value = result.returnValue
+            if (value is ResultValue.Error) throw value.error
+        }.moduleSpec
 
-    private fun <T> evaluate(file: File, scope: ThreadLocal<T>, model: T): T {
+    private fun <T> evaluate(file: File, scope: ThreadLocal<T>, model: T, run: (T) -> Unit): T {
         val previous = scope.get()
         scope.set(model)
         try {
-            val engine = checkNotNull(ScriptEngineManager().getEngineByExtension("kts")) {
-                "Kotlin script engine is missing"
-            }
-            engine.eval(file.readText(), SimpleBindings())
+            run(model)
             return model
         } catch (e: Exception) {
             throw YABuildException("Failed to load Kotlin configuration '${file.absolutePath}'", e)
@@ -97,7 +127,7 @@ class ModuleDsl internal constructor(
     }
 
     fun tasks(action: TasksDsl.() -> Unit) {
-        TasksDsl(module).action()
+        TaskDeclaration.inScript(scriptFile, scriptCaller.callerClass) { TasksDsl(module).action() }
     }
 }
 

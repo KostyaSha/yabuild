@@ -49,18 +49,15 @@ project {
 }
 ```
 
-Declare tasks in `app/yabuild_module.kts`. This example uses the built-in `EmptyTask` from the CLI distribution.
+Declare tasks directly in `app/yabuild_module.kts`. The script already has the module DSL in scope, including `tasks`, `include`, and `description`.
 
 ```kotlin
-import com.github.kostyasha.yabuild.dsl.kts.YabuildDsl.module
 import com.github.kostyasha.yabuild.tasks.EmptyTask
 
-module {
-    tasks {
-        register("prepare", EmptyTask::class)
-        register("build", EmptyTask::class) {
-            depends("prepare")
-        }
+tasks {
+    register("prepare", EmptyTask::class)
+    register("build", EmptyTask::class) {
+        depends("prepare")
     }
 }
 ```

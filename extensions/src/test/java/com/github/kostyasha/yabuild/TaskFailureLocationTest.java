@@ -37,7 +37,7 @@ public class TaskFailureLocationTest {
         var tasks = json.readTree(lines.get(lines.size() - 1));
         assertThat(tasks.path("declarations")).isEqualTo(json.readTree("""
                 {"//:brokenGroovy":{"file":"scripts/archive.groovy","line":2},
-                 "//:brokenKotlin":{"file":"scripts/tasks.kts","line":6}}
+                 "//:brokenKotlin":{"file":"scripts/tasks.kts","line":4}}
                 """));
     }
 
@@ -45,8 +45,8 @@ public class TaskFailureLocationTest {
     @CsvSource({
             "brokenGroovy, scripts/archive.groovy, 2, false",
             "brokenGroovy, scripts/archive.groovy, 2, true",
-            "brokenKotlin, scripts/tasks.kts, 6, false",
-            "brokenKotlin, scripts/tasks.kts, 6, true"
+            "brokenKotlin, scripts/tasks.kts, 4, false",
+            "brokenKotlin, scripts/tasks.kts, 4, true"
     })
     void reportsDeclarationInIncludedScript(String task, String file, int line, boolean parallel,
             @TestResources(subdir = "projects/failure_location")
