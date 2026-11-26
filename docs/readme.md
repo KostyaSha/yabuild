@@ -104,6 +104,47 @@ by name. A `jvmJar` can override that scope's sources or resources explicitly.
 The `jar` task adds the selected resources to its JAR and uses the source
 directories for its companion source JAR.
 
+## Java module plugin
+
+Use `plugins.apply("java")` to apply the Java plugin with its defaults. In Kotlin,
+use `applyJava` to apply and configure it with typed inputs:
+
+~~~kotlin
+import com.github.kostyasha.yabuild.tasks.jvm.applyJava
+
+plugins.applyJava {
+    javac.release = "17"
+    jar.jarName = "library.jar"
+}
+~~~
+
+~~~groovy
+def javaPlugin = plugins.apply('java')
+javaPlugin.javac.release = '17'
+javaPlugin.jar.jarName = 'library.jar'
+~~~
+
+| Task | Depends on | Output |
+| --- | --- | --- |
+| `javac` | Configured compilation dependencies | Compiled Java and Kotlin classes |
+| `resources` | | Staged resources |
+| `jar` | `javac`, `resources` | JAR containing the classes and resources |
+| `docs` | `javac` | Javadoc for Java sources |
+| `signJar` | `jar` | A separate signed JAR |
+
+The plugin uses the module's `main` source scope or the conventional
+`src/main/java`, `src/main/kotlin`, and `src/main/resources` directories.
+For Kotlin compilation, set `javac.kotlinCompilerClasspath` or
+`javac.kotlinCompilerClasspathFile` and include the Kotlin libraries on the
+compile classpath. Configure dependencies on other modules with
+`javac.depends(...)` and `javac.moduleJars`.
+
+To run `signJar`, set `signJar.keystore` to the module-relative keystore
+path and set `signJar.alias`. Supply the store password through
+`YABUILD_KEYSTORE_PASSWORD`, or set `signJar.storePasswordEnv` to use
+another environment variable. Set `signJar.keyPasswordEnv` when the key
+has a separate password.
+
 ## JVM JAR tasks
 
 `JvmJarTask` and `FatJarTask` are available in the extensions module and the
