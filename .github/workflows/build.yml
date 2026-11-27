@@ -22,6 +22,20 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Cache the YABuild wrapper distribution
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.yabuild/cache/wrapper
+          key: yabuild-wrapper-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('yabuild/wrapper/yabuild-wrapper.properties') }}
+
+      - name: Cache YABuild Maven dependencies
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.yabuild/cache/maven
+          key: yabuild-maven-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('runtime-deps.lock', 'test-deps.lock') }}
+          restore-keys: |
+            yabuild-maven-v1-${{ runner.os }}-${{ runner.arch }}-
+
       - name: Build distribution and run tests
         run: ./yabuildw build //:dist
 
