@@ -1,0 +1,5 @@
+<idea-plugin>
+    <extensions defaultExtensionNs="org.jetbrains.kotlin">
+        <kotlinScriptFilter implementation="com.github.kostyasha.yabuild.idea.YabuildKotlinScriptFilter"/>
+    </extensions>
+</idea-plugin>

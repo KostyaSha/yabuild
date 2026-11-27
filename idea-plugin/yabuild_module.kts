@@ -28,6 +28,7 @@ class CheckIdeaSdk : AbstractTask() {
         private val libraryGroups = listOf(
             listOf("lib"),
             listOf("plugins/java/lib", "plugins/java/lib/modules"),
+            listOf("plugins/Kotlin/lib"),
             listOf("plugins/platform-testRunner-plugin/lib/modules")
         )
 

@@ -6,6 +6,7 @@
     <idea-version since-build="262" until-build="262.*"/>
     <depends>com.intellij.modules.platform</depends>
     <depends>com.intellij.java</depends>
+    <depends optional="true" config-file="yabuild-with-kotlin.xml">org.jetbrains.kotlin</depends>
     <dependencies>
         <module name="intellij.platform.smRunner"/>
         <module name="intellij.platform.testRunner"/>
