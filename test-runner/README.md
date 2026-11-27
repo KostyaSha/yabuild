@@ -1,6 +1,6 @@
 # JVM test runner
 
-Maven coordinates `com.github.kostyasha.yabuild:test-runner`. The library targets Java 17.
+Build the library with `./yabuildw build //test-runner:jar` from the project root. The library targets Java 17.
 
 `ForkedTestRunner.run` starts a process with a framework adapter. It delivers
 its combined stdout and stderr as UTF-8 lines and reads structured

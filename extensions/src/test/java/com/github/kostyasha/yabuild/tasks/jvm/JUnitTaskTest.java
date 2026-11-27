@@ -370,7 +370,7 @@ class JUnitTaskTest {
     }
 
     private static void writeClasspath(Path project) throws IOException {
-        String classpath = System.getProperty("surefire.test.class.path", System.getProperty("java.class.path"));
+        String classpath = System.getProperty("java.class.path");
         Files.writeString(project.resolve("test.classpath"), Arrays.stream(classpath.split(Pattern.quote(File.pathSeparator)))
                 .filter(entry -> !entry.isEmpty()).map(entry -> Path.of(entry).toAbsolutePath().toString())
                 .collect(Collectors.joining(File.pathSeparator)));

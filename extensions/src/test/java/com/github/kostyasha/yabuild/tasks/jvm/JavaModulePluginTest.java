@@ -64,7 +64,7 @@ class JavaModulePluginTest {
     void runsTheTestBranchIndependentlyAndIncludesItInBuild(
             @TestResources(subdir = "projects/java_module_plugin_kotlin")
             @TempDir(factory = TempDirResourcesFactory.class) Path project) throws Exception {
-        String classpath = System.getProperty("surefire.test.class.path", System.getProperty("java.class.path"));
+        String classpath = System.getProperty("java.class.path");
         Files.writeString(project.resolve("test.classpath"), Arrays.stream(classpath.split(Pattern.quote(File.pathSeparator)))
                 .filter(entry -> !entry.isEmpty()).map(entry -> Path.of(entry).toAbsolutePath().toString())
                 .collect(Collectors.joining(File.pathSeparator)));

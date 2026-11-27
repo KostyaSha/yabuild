@@ -41,6 +41,5 @@ build/
 ## temp
 my-gdsl.*
 test.rb
-dependency-reduced-pom.xml
 
 .yabuild

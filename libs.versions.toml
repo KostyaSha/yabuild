@@ -1,5 +1,4 @@
 # External classpaths for the YABuild self-build.
-# Keep direct dependencies in sync with the Maven build.
 
 [versions]
 kotlin = "2.0.21"
