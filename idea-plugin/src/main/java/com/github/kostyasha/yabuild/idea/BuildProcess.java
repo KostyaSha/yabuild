@@ -21,6 +21,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 
@@ -50,10 +51,12 @@ final class BuildProcess implements AutoCloseable {
             if (!loading) {
                 command.addParameters("-j", String.valueOf(jobs));
                 if (explain) command.addParameter("--explain");
-                if (!alwaysRun.isEmpty()) command.addParameters("--always-run", String.join(",", alwaysRun));
+                var forced = new LinkedHashSet<>(alwaysRun);
+                forced.addAll(rerun);
+                if (!forced.isEmpty()) command.addParameters("--always-run", String.join(",", forced));
             }
-            if (!rerun.isEmpty()) command.addParameters("--rerun", String.join(",", rerun));
             if (testId != null) command.addParameters("--test-id", testId);
+            rerun.forEach(command::addParameter);
             if (task != null) command.addParameter(task);
             var process = new KillableProcessHandler(command);
             process.addProcessListener(new ProcessListener() {

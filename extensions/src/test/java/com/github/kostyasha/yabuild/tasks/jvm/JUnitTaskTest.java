@@ -59,7 +59,7 @@ class JUnitTaskTest {
 
         String selection = "[engine:junit-jupiter]/[class:ExampleTest]/[method:renamed()]";
         assertThat(CLI.getCommandLine().execute("build", "-p", project.toString(), "--events-file", events.toString(),
-                "--test-id", selection, "//:test")).isZero();
+                "--test-id", selection, "--always-run", "//:test", "//:test")).isZero();
         assertThat(Files.readString(events)).contains("\"result\":\"SUCCESS\"", "renamed()").doesNotContain("second()");
         assertThat(testBuild(project, events)).contains("\"result\":\"SUCCESS\"", "renamed()", "second()");
     }
@@ -302,7 +302,7 @@ class JUnitTaskTest {
         Files.createFile(project.resolve("third-fails"));
         var log = project.resolve("failure.log");
         assertThat(CLI.getCommandLine().execute("build", "-p", project.toString(),
-                "--rerun", "//:test", "--log-file", log.toString(), "//:test")).isNotZero();
+                "--always-run", "//:test", "--log-file", log.toString(), "//:test")).isNotZero();
         assertThat(Files.readString(log)).contains("JUnit totals: 4 found, 3 passed, 1 failed");
     }
 

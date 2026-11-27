@@ -2,7 +2,6 @@ package com.github.kostyasha.yabuild.build
 
 import com.github.kostyasha.yabuild.api.AbstractTask
 import com.github.kostyasha.yabuild.api.ChangeStatus
-import com.github.kostyasha.yabuild.api.Project
 import com.github.kostyasha.yabuild.api.TaskResult
 import com.github.kostyasha.yabuild.api.TaskState
 import com.github.kostyasha.yabuild.api.TaskVersionStrategy
@@ -15,7 +14,6 @@ import com.github.kostyasha.yabuild.exceptions.YABuildException
 import com.github.kostyasha.yabuild.exceptions.taskInputCause
 import com.github.kostyasha.yabuild.logging.BuildEvent
 import java.io.IOException
-import java.nio.file.Files
 import java.util.ArrayList
 import java.util.HashMap
 import java.util.TreeSet
@@ -23,7 +21,6 @@ import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
 open class DefaultTaskExecutor(fieldsProcessor: FieldsProcessor) : TaskExecutor(fieldsProcessor) {
-    internal var rerunTaskPaths: Set<String> = emptySet()
     internal var alwaysRunTaskPaths: Set<String> = emptySet()
     private val strategies: MutableMap<Class<out TaskVersionStrategy>, TaskVersionStrategy> =
         HashMap<Class<out TaskVersionStrategy>, TaskVersionStrategy>()
@@ -68,11 +65,6 @@ open class DefaultTaskExecutor(fieldsProcessor: FieldsProcessor) : TaskExecutor(
 
             // now we can compare previous run and new run.
             val reasons: MutableList<String>? = if (explain) ArrayList<String>() else null
-            if (path in rerunTaskPaths) {
-                Files.deleteIfExists(task.file(Project.TASK_STATE_FILE).toPath())
-                task.previousState = null
-                reasons?.add("Cached task state reset by --rerun.")
-            }
             var changeStatus = if (explain)
                 fieldsProcessor.processFields(task, reasons)
             else

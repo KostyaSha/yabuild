@@ -23,18 +23,16 @@ import java.nio.file.StandardOpenOption
 import java.util.concurrent.Callable
 import picocli.CommandLine
 
-@CommandLine.Command(name = "build", mixinStandardHelpOptions = true, description = ["Starts build of selected task"])
+@CommandLine.Command(name = "build", mixinStandardHelpOptions = true, description = ["Build the selected tasks"])
 open class BuildCmd : Callable<Int> {
-    @CommandLine.Parameters(arity = "0..1", description = ["Full path of a task (optional with --rerun)."])
-    private var taskPath: String? = null
-
-    @CommandLine.Option(names = ["--rerun"], split = ",(?=//)", paramLabel = "TASK[,TASK...]",
-        description = ["Reset the saved state of these tasks and run them. Repeatable. Dependencies use normal cache checks."])
-    private var rerunPaths = linkedSetOf<String>()
+    @CommandLine.Parameters(arity = "0..*", paramLabel = "TASK", description = ["Full paths of the tasks to build."])
+    private var taskPaths = linkedSetOf<String>()
 
     @CommandLine.Option(names = ["--always-run"], split = ",(?=//)", paramLabel = "TASK[,TASK...]",
-        description = ["Run these tasks whenever they are in the selected plan. Repeatable."])
+        description = ["Force these tasks within the build plan. If no targets are specified, build these tasks. Repeatable."])
     private var alwaysRunPaths = linkedSetOf<String>()
+
+    private val targets get() = taskPaths.ifEmpty { alwaysRunPaths }
 
     @CommandLine.Option(names = ["--test-id"], paramLabel = "ID",
         description = ["Run only the specified test in the target test task."])
@@ -72,11 +70,11 @@ open class BuildCmd : Callable<Int> {
     @Throws(java.lang.Exception::class)
     override fun call(): Int {
         if (jobs < 1) throw CommandLine.ParameterException(spec.commandLine(), "--jobs must be positive")
-        if (taskPath == null && rerunPaths.isEmpty()) {
-            throw CommandLine.ParameterException(spec.commandLine(), "Specify a task path or --rerun TASK")
+        if (targets.isEmpty()) {
+            throw CommandLine.ParameterException(spec.commandLine(), "Specify a task path or --always-run TASK")
         }
-        if (testId?.let { taskPath == null || rerunPaths.isNotEmpty() || it.isBlank() || it.lineSequence().count() != 1 } == true) {
-            throw CommandLine.ParameterException(spec.commandLine(), "--test-id requires a test ID and one task path without --rerun")
+        if (testId?.let { targets.size != 1 || it.isBlank() || it.lineSequence().count() != 1 } == true) {
+            throw CommandLine.ParameterException(spec.commandLine(), "--test-id requires a test ID and one build target")
         }
         val interactive = console.interactive(
             System.console() != null,
@@ -114,7 +112,7 @@ open class BuildCmd : Callable<Int> {
         BuildConsoleAppender.bind(logger).use {
             val project =
                 Project(File(projectPath).absoluteFile, logger)
-            project.logln("Running task: ", (listOfNotNull(taskPath) + rerunPaths).distinct().joinToString())
+            project.logln("Running task: ", targets.joinToString())
             if (jobs > 1) project.setBuildPlanExecutor(
                 ParallelBuildPlanExecutor(
                     project.taskExecutor,
@@ -146,19 +144,18 @@ open class BuildCmd : Callable<Int> {
     private fun runTasks(project: Project): BuildPlan {
         project.taskExecutor.alwaysRunTaskPaths = alwaysRunPaths.toSet()
         testId?.let { id ->
-            val path = requireNotNull(taskPath)
+            val path = targets.single()
             val task = project.moduleRegistry.getTask(path) as? SelectableTestTask
                 ?: throw CommandLine.ParameterException(spec.commandLine(), "Task $path does not support --test-id")
             task.selectTest(id)
         }
-        if (rerunPaths.isEmpty()) return project.startTask(taskPath)
+        if (taskPaths.size == 1) return project.startTask(taskPaths.single())
 
         val registered = project.mGraph.graph.vertexSet().associateBy { it.fullPath }
-        val roots = (rerunPaths + listOfNotNull(taskPath)).map { path ->
+        val roots = targets.map { path ->
             registered[path] ?: throw CommandLine.ParameterException(spec.commandLine(), "Unknown task: $path")
         }
         val plan = project.planForGraph(project.mGraph.getSubGraphForTasks(roots))
-        project.taskExecutor.rerunTaskPaths = rerunPaths.toSet()
         return project.executePlan(plan)
     }
 }

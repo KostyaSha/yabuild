@@ -124,7 +124,7 @@ final class BuildSession {
     }
 
     private DumbAwareAction forceRerun(TaskActions actions, String singlePath) {
-        return new DumbAwareAction("Force Rerun", "Reset the selected tasks’ cached state and run them",
+        return new DumbAwareAction("Force Rerun", "Run the selected tasks even if they are up to date",
                 AllIcons.Actions.Rerun) {
             @Override
             public @NotNull ActionUpdateThread getActionUpdateThread() {

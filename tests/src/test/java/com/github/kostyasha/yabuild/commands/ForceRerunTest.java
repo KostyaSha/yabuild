@@ -16,7 +16,7 @@ class ForceRerunTest {
 
     @ParameterizedTest
     @ValueSource(ints = {1, 3})
-    void resetsOnlyListedTasksAndCachesTheirNewResults(int jobs) throws Exception {
+    void forcesOnlyMarkedTasksAndCachesTheirNewResults(int jobs) throws Exception {
         Files.createDirectory(root.resolve("sub"));
         Files.writeString(root.resolve("yabuild_project.groovy"), "includeModule('sub')");
         String counter = """
@@ -40,14 +40,14 @@ class ForceRerunTest {
                 """);
 
         assertThat(build(jobs, "//:all")).isZero();
-        assertThat(build(jobs, "--rerun", "//sub:item")).isZero();
+        assertThat(build(jobs, "--always-run", "//sub:item")).isZero();
         assertThat(root.resolve("sub/item.runs")).hasContent("xx");
         assertThat(root.resolve("item.runs")).hasContent("x");
 
-        assertThat(build(jobs, "--rerun", "//sub:item,//:other", "--rerun", "//sub:item", "//:all")).isZero();
-        assertThat(build(jobs, "--rerun", "//:other", "//sub:item")).isZero();
+        assertThat(build(jobs, "--always-run", "//sub:item,//:other", "--always-run", "//sub:item", "//:all")).isZero();
+        assertThat(build(jobs, "--always-run", "//:other", "//:other", "//sub:item")).isZero();
         assertThat(build(jobs, "//:all")).isZero();
-        assertThat(build(jobs, "--rerun", "//sub:item,//:missing")).isNotZero();
+        assertThat(build(jobs, "--always-run", "//sub:item,//:missing")).isNotZero();
         assertThat(root.resolve("sub/item.runs")).hasContent("xxx");
         assertThat(root.resolve("other.runs")).hasContent("xxx");
         assertThat(root.resolve("item.runs")).hasContent("x");
@@ -55,7 +55,7 @@ class ForceRerunTest {
 
         Path script = root.resolve("yabuild_module.groovy");
         Files.writeString(script, Files.readString(script).replace("'initial'", "'changed'"));
-        assertThat(build(jobs, "--rerun", "//sub:item")).isZero();
+        assertThat(build(jobs, "--always-run", "//sub:item")).isZero();
         assertThat(root.resolve("sub/item.runs")).hasContent("xxxx");
         assertThat(root.resolve("item.runs")).hasContent("xx");
     }
@@ -79,7 +79,7 @@ class ForceRerunTest {
                 """);
 
         assertThat(build(jobs, "//:build")).isZero();
-        assertThat(build(jobs, "--always-run", "//:marked,//:unrelated", "//:build")).isZero();
+        assertThat(build(jobs, "--always-run", "//:marked,//:unrelated", "//:build", "//:cached")).isZero();
         assertThat(build(jobs, "//:build")).isZero();
         assertThat(root.resolve("marked.runs")).hasContent("xx");
         assertThat(root.resolve("cached.runs")).hasContent("x");

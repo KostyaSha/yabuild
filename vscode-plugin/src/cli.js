@@ -50,9 +50,10 @@ async function runCli({ root, jar, task, jobs = 1, explain = false, signal, onEv
         if (building) {
             args.push('-j', String(jobs));
             if (explain) args.push('--explain');
-            if (alwaysRun.length) args.push('--always-run', alwaysRun.join(','));
+            const forced = [...new Set([...alwaysRun, ...rerun])];
+            if (forced.length) args.push('--always-run', forced.join(','));
         }
-        if (rerun.length) args.push('--rerun', rerun.join(','));
+        args.push(...rerun);
         if (task) args.push(task);
         if (attach) args.unshift('-agentlib:jdwp=transport=dt_socket,server=y,suspend=y,address=127.0.0.1:0');
         child = spawn(java, args, { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
