@@ -21,6 +21,31 @@ Execution order:
 
 Without `-p`, the CLI uses the current directory as the project root. See the [project structure and DSL examples](readme.md) for scripts you can use in your own build.
 
+## Create or update the wrapper
+
+Run `wrapper` once with an existing YABuild distribution. Run it again with
+another distribution to update the wrapper.
+
+```sh
+java -jar "$cli" wrapper --distribution "$cli"
+./yabuildw list
+```
+
+For a shared project, use a published HTTPS distribution and its SHA-256.
+Commit `yabuildw`, `yabuildw.cmd`, and both files under `yabuild/wrapper/`.
+
+```sh
+java -jar "$cli" wrapper --distribution https://builds.example.org/yabuild.jar \
+  --sha256 "$release_sha256"
+```
+
+Use `-p` to generate the wrapper in another project. A local distribution
+records an absolute path to the JAR and computes its SHA-256 automatically.
+The wrapper requires JDK 17 or later and verifies the JAR in the user cache.
+It resolves the distribution on first use and runs from the project root.
+Use `yabuildw.cmd` on Windows. Set `YABUILD_CLASSPATH` to add plugin JARs,
+separated by `:` on Unix and `;` on Windows.
+
 ## Inspect a task graph
 
 Run `graph` with the full path of a task.
