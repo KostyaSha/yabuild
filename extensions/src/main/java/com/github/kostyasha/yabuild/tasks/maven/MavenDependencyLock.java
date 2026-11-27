@@ -12,8 +12,8 @@ import java.util.List;
 record MavenDependencyLock(int format, List<String> roots, List<String> artifacts) {
     private static final ObjectMapper JSON = new ObjectMapper();
 
-    static List<MavenArtifact> read(Path path, List<MavenArtifact> direct) throws IOException {
-        var lock = JSON.readValue(path.toFile(), MavenDependencyLock.class);
+    static List<MavenArtifact> read(Path path, byte[] contents, List<MavenArtifact> direct) throws IOException {
+        var lock = JSON.readValue(contents, MavenDependencyLock.class);
         if (lock == null || lock.format != 1 || lock.roots == null || lock.artifacts == null
                 || lock.artifacts.stream().anyMatch(coordinate -> coordinate == null)) {
             throw new YABuildException("Unsupported Maven dependency lock: " + path);

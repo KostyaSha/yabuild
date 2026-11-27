@@ -3,6 +3,7 @@ package com.github.kostyasha.yabuild.tasks.maven;
 import com.github.kostyasha.yabuild.api.Project;
 import com.github.kostyasha.yabuild.api.TaskResult;
 import com.github.kostyasha.yabuild.api.io.Product;
+import com.github.kostyasha.yabuild.build.BuildPlan;
 import com.sun.net.httpserver.HttpServer;
 import org.apache.commons.codec.digest.DigestUtils;
 import org.junit.jupiter.api.Test;
@@ -81,6 +82,40 @@ class MavenTransitiveResolutionTest {
             assertThat(requests).hasSize(expected.size()).allMatch(path -> path.endsWith(".jar"));
 
             requests.clear();
+            Path cachedLibrary;
+            try (var project = openProject(resolved, work.resolve("locked-cache"), repo,
+                    MavenResolution.LOCKED, roots)) {
+                var plan = project.startTask("//:deps");
+                assertThat(plan.getLastTask().getResult()).isEqualTo(TaskResult.UPTODATE);
+                assertThat(outputNames(plan)).containsExactlyElementsOf(expected);
+                cachedLibrary = outputProducts(plan).get(1).getSrcFile().toPath();
+            }
+            assertThat(requests).isEmpty();
+
+            Files.delete(cachedLibrary);
+            try (var project = openProject(resolved, work.resolve("locked-cache"), repo,
+                    MavenResolution.LOCKED, roots)) {
+                assertThat(build(project)).containsExactlyElementsOf(expected);
+            }
+            assertThat(requests).containsExactly("/org/example/library/1/library-1.jar");
+
+            requests.clear();
+            Files.writeString(cachedLibrary, "damaged cache entry");
+            try (var project = openProject(resolved, work.resolve("locked-cache"), repo,
+                    MavenResolution.LOCKED, roots)) {
+                assertThat(build(project)).containsExactlyElementsOf(expected);
+            }
+            assertThat(requests).containsExactly("/org/example/library/1/library-1.jar");
+
+            requests.clear();
+            MavenDependencyLock.write(lock, roots.stream().map(MavenArtifact::parseLib).toList(),
+                    List.of("org.example:shared:2", "org.example:app:1").stream().map(MavenArtifact::parseLib).toList());
+            try (var project = openProject(resolved, work.resolve("locked-cache"), repo,
+                    MavenResolution.LOCKED, roots)) {
+                assertThat(build(project)).containsExactly("shared-2.jar", "app-1.jar");
+            }
+            assertThat(requests).isEmpty();
+
             try (var project = openProject(resolved, work.resolve("locked-cache"), repo,
                     MavenResolution.LOCKED, roots.subList(0, 1))) {
                 assertThat(project.startTask("//:deps").getResult()).isEqualTo(TaskResult.FAIL);
@@ -155,8 +190,16 @@ class MavenTransitiveResolutionTest {
 
     private static List<String> build(Project project) {
         var plan = project.startTask("//:deps");
-        assertThat(plan.getResult()).isEqualTo(TaskResult.SUCCESS);
+        assertThat(plan.getLastTask().getResult()).isEqualTo(TaskResult.SUCCESS);
+        return outputNames(plan);
+    }
+
+    private static List<String> outputNames(BuildPlan plan) {
+        return outputProducts(plan).stream().map(product -> product.getSrcFile().getName()).toList();
+    }
+
+    private static List<Product> outputProducts(BuildPlan plan) {
         return ((List<?>) plan.getLastTask().getOutput()).stream()
-                .map(value -> ((Product) value).getSrcFile().getName()).toList();
+                .map(Product.class::cast).toList();
     }
 }

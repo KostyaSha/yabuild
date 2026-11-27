@@ -5,11 +5,13 @@ import com.github.kostyasha.yabuild.api.Input;
 import com.github.kostyasha.yabuild.api.Output;
 import com.github.kostyasha.yabuild.api.Project;
 import com.github.kostyasha.yabuild.api.io.Product;
+import com.github.kostyasha.yabuild.api.io.ProductsProvider;
 import com.github.kostyasha.yabuild.dsl.Task;
 import com.github.kostyasha.yabuild.exceptions.YABuildException;
 import org.apache.commons.codec.digest.DigestUtils;
 
 import java.io.IOException;
+import java.io.Serial;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -43,22 +45,23 @@ public class MavenRepoTask extends AbstractTask {
     @Input
     public List<String> artifacts;
 
+    @Input
+    private final LockedInputs lockedInputs = new LockedInputs(this);
+
     @Output
     List<Product> out = new ArrayList<>();
 
     @Override
     public boolean isAlwaysRun() {
-        return lockFile != null || resolution == MavenResolution.LOCKED;
+        if (resolution == MavenResolution.LOCKED) {
+            // A timestamped version is fixed, but a plain -SNAPSHOT can still change remotely.
+            return lockedInputs.coordinates.stream().anyMatch(artifact -> artifact.version.endsWith("-SNAPSHOT"));
+        }
+        return lockFile != null;
     }
 
     @Override
     public void doBuild() throws YABuildException, InterruptedException {
-        var direct = new LinkedHashSet<>(artifacts).stream().map(MavenArtifact::parseLib).toList();
-        var client = HttpClient.newBuilder()
-                .followRedirects(HttpClient.Redirect.NORMAL)
-                .connectTimeout(Duration.ofSeconds(60))
-                .build();
-        var downloads = new ArrayList<Product>();
         String repoId = mavenRepo.getId();
         if (repoId == null || !repoId.matches("[A-Za-z0-9_.-]+") || repoId.equals(".") || repoId.equals("..")) {
             throw new YABuildException("Invalid Maven repository ID: " + repoId);
@@ -68,42 +71,36 @@ public class MavenRepoTask extends AbstractTask {
         // The same ID can be configured with different repository URLs in different projects.
         Path repositoryCache = getModule().dir("").toPath().resolve(cacheDirectory).toAbsolutePath().normalize()
                 .resolve(repoId).resolve(DigestUtils.sha256Hex(repository.toASCIIString()));
-        Path lock = lockFile == null ? null
-                : getModule().dir("").toPath().resolve(lockFile).toAbsolutePath().normalize();
+        Path lock = lockPath();
         if (resolution == MavenResolution.DIRECT && lock != null) {
             throw new YABuildException("Configure TRANSITIVE resolution to generate a Maven dependency lock");
         }
-        List<MavenArtifact> coordinates;
-        try {
-            coordinates = switch (resolution) {
-                case DIRECT -> direct;
-                case TRANSITIVE -> MavenTransitiveResolver.resolve(direct, repoId, repository,
-                        repositoryCache.resolve(".resolver"));
-                case LOCKED -> {
-                    if (lock == null || !Files.isRegularFile(lock)) {
-                        throw new YABuildException("LOCKED Maven resolution requires an existing lockFile."
-                                + " Run the task in TRANSITIVE mode to create it.");
-                    }
-                    yield MavenDependencyLock.read(lock, direct);
-                }
-            };
-        } catch (IOException e) {
-            throw new YABuildException("Cannot read Maven dependency lock " + lock, e);
-        }
+        List<MavenArtifact> direct = resolution == MavenResolution.LOCKED ? List.of() : directArtifacts();
+        var coordinates = switch (resolution) {
+            case DIRECT -> direct;
+            case TRANSITIVE -> MavenTransitiveResolver.resolve(direct, repoId, repository,
+                    repositoryCache.resolve(".resolver"));
+            case LOCKED -> lockedInputs.coordinates;
+        };
 
-        for (MavenArtifact artifact : coordinates) {
+        var client = HttpClient.newBuilder()
+                .followRedirects(HttpClient.Redirect.NORMAL)
+                .connectTimeout(Duration.ofSeconds(60))
+                .build();
+        var products = dependencyProducts(coordinates, repositoryCache);
+        for (int i = 0; i < coordinates.size(); i++) {
+            MavenArtifact artifact = coordinates.get(i);
+            Product product = products.get(i);
             try {
-                String baseVersion = resolution == MavenResolution.DIRECT ? artifact.version
-                        : MavenTransitiveResolver.baseVersion(artifact);
+                String baseVersion = baseVersion(artifact);
                 URI uri = repository.resolve(artifact.path(baseVersion));
+                Path path = product.getSrcFile().toPath();
                 if (baseVersion.endsWith("-SNAPSHOT")) {
-                    Path path = dir("tmp").toPath().resolve(artifact.getPath());
                     download(client, uri, path);
-                    downloads.add(Product.newProduct(path.toFile()).fingerprint());
+                    product.fingerprint();
                 } else {
-                    Path path = repositoryCache.resolve(artifact.getPath());
                     Path metadata = repositoryCache.resolve(".metadata").resolve(artifact.getPath());
-                    downloads.add(cachedArtifact(client, uri, path, metadata));
+                    cacheArtifact(client, uri, product, metadata);
                 }
             } catch (IOException e) {
                 throw new YABuildException("Cannot download " + artifact.getPath() + " from " + mavenRepo.getUrl(), e);
@@ -116,12 +113,78 @@ public class MavenRepoTask extends AbstractTask {
                 throw new YABuildException("Cannot write Maven dependency lock " + lock, e);
             }
         }
-        out = downloads;
+        out = products;
         out.forEach(this::logln);
     }
 
-    private Product cachedArtifact(HttpClient client, URI uri, Path path, Path metadata)
+    private List<Product> dependencyProducts(List<MavenArtifact> coordinates, Path repositoryCache) {
+        Path temporary = dir("tmp").toPath();
+        var products = new ArrayList<Product>(coordinates.size());
+        for (MavenArtifact artifact : coordinates) {
+            Path destination = baseVersion(artifact).endsWith("-SNAPSHOT") ? temporary : repositoryCache;
+            Path file = destination.resolve(artifact.getPath());
+            products.add(Product.newProduct(file.toFile(), artifact.getFileName()));
+        }
+        return products;
+    }
+
+    private String baseVersion(MavenArtifact artifact) {
+        return resolution == MavenResolution.DIRECT ? artifact.version : MavenTransitiveResolver.baseVersion(artifact);
+    }
+
+    private List<MavenArtifact> directArtifacts() {
+        return new LinkedHashSet<>(artifacts).stream().map(MavenArtifact::parseLib).toList();
+    }
+
+    private Path lockPath() {
+        return lockFile == null ? null
+                : getModule().dir("").toPath().resolve(lockFile).toAbsolutePath().normalize();
+    }
+
+    private static final class LockedInputs extends ProductsProvider {
+        @Serial
+        private static final long serialVersionUID = 1L;
+
+        private final transient MavenRepoTask owner;
+        private transient List<MavenArtifact> coordinates = List.of();
+
+        LockedInputs(MavenRepoTask owner) {
+            super(owner, List.of());
+            this.owner = owner;
+        }
+
+        @Override
+        public synchronized ProductsProvider build() {
+            if (owner.resolution != MavenResolution.LOCKED) {
+                products = List.of();
+                coordinates = List.of();
+                return this;
+            }
+            Path lock = owner.lockPath();
+            if (lock == null || !Files.isRegularFile(lock)) {
+                throw new YABuildException("LOCKED Maven resolution requires an existing lockFile."
+                        + " Run the task in TRANSITIVE mode to create it.");
+            }
+            try {
+                byte[] contents = Files.readAllBytes(lock);
+                coordinates = MavenDependencyLock.read(lock, contents, owner.directArtifacts());
+                var lockProduct = Product.newProduct(lock.toFile(), lock.getFileName().toString());
+                products = List.of(lockProduct.setDigest(DigestUtils.sha1(contents)));
+                return this;
+            } catch (IOException e) {
+                throw new YABuildException("Cannot read Maven dependency lock " + lock, e);
+            }
+        }
+
+        @Serial
+        private Object writeReplace() {
+            return new ProductsProvider(owner, products);
+        }
+    }
+
+    private void cacheArtifact(HttpClient client, URI uri, Product product, Path metadata)
             throws IOException, InterruptedException {
+        Path path = product.getSrcFile().toPath();
         Files.createDirectories(metadata.getParent());
         Path checksum = metadata.resolveSibling(metadata.getFileName() + ".sha1");
         Path lockFile = metadata.resolveSibling(metadata.getFileName() + ".lock");
@@ -130,15 +193,15 @@ public class MavenRepoTask extends AbstractTask {
                 try (var lock = channel.tryLock()) {
                     if (lock != null) {
                         if (Files.isRegularFile(path) && Files.isRegularFile(checksum)) {
-                            var cached = Product.newProduct(path.toFile()).fingerprint();
-                            if (cached.getDigestHex().equals(Files.readString(checksum))) {
-                                return cached;
+                            product.fingerprint();
+                            if (product.getDigestHex().equals(Files.readString(checksum))) {
+                                return;
                             }
                         }
                         download(client, uri, path);
-                        var downloaded = Product.newProduct(path.toFile()).fingerprint();
-                        Files.writeString(checksum, downloaded.getDigestHex());
-                        return downloaded;
+                        product.fingerprint();
+                        Files.writeString(checksum, product.getDigestHex());
+                        return;
                     }
                 } catch (OverlappingFileLockException ignored) {
                     // Another task in this JVM holds the lock, possibly in another class loader.

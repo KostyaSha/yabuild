@@ -33,7 +33,7 @@ json = ["jackson-databind"]
 
 - `MavenResolution.DIRECT` is the default. The task downloads exactly the declared coordinates. Include every artifact needed on the classpath when using this mode.
 - `MavenResolution.TRANSITIVE` treats declared coordinates as direct dependencies and resolves the runtime classpath from Maven POMs, including compile and runtime dependencies. Maven Resolver applies dependency management, exclusions, optional dependencies, and nearest-version conflict resolution. Put a POM-only dependency in the catalog as `group:artifact:version:pom` to use its dependencies on the classpath. The task uses the configured repository for the entire graph and caches POMs alongside the artifact cache.
-- `MavenResolution.LOCKED` reads the selected coordinates from an existing `lockFile`. It checks that the declared roots match the file and downloads any missing artifacts without resolving POMs.
+- `MavenResolution.LOCKED` reads the selected coordinates from an existing `lockFile`. It checks that the declared roots match the file and downloads missing or modified artifacts without resolving POMs. With an unchanged lock and intact outputs, the task reports `UPTODATE`. Plain `-SNAPSHOT` versions still refresh on each build.
 
 To generate or update a lock, set `lockFile` while running the task in `TRANSITIVE` mode. The task writes the file after all downloads succeed. The path is relative to the module and the file contains both the declared roots and the complete resolved coordinate list in classpath order. Check it into source control and switch to `LOCKED` to build from those coordinates. Give each task its own lock path.
 
