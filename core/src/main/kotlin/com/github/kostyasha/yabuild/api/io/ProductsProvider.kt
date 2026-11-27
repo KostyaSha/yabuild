@@ -14,7 +14,9 @@ import java.io.IOException
 import java.io.Serial
 import java.io.Serializable
 import java.util.ArrayList
+import java.util.Collections
 import java.util.LinkedList
+import java.util.WeakHashMap
 
 /**
  * Holds List of products as a result for Task @Input or @Output.
@@ -61,7 +63,14 @@ open class ProductsProvider private constructor(@Transient open val taskParent: 
         val existing = products
         if (!existing.isNullOrEmpty()) {
             try {
-                existing.forEach { it.fingerprintInput() }
+                for (product in existing) {
+                    synchronized(product) {
+                        if (product.digest == null || product in filesToRefresh) {
+                            product.fingerprint()
+                            filesToRefresh.add(product)
+                        }
+                    }
+                }
             } catch (e: ProductException) {
                 throw ProductsProviderException(e)
             }
@@ -140,6 +149,11 @@ open class ProductsProvider private constructor(@Transient open val taskParent: 
     }
 
     companion object {
+        // Multiple providers can share a declared file. Keep its refresh policy for the product's lifetime.
+        private val filesToRefresh = Collections.synchronizedSet(
+            Collections.newSetFromMap(WeakHashMap<Product, Boolean>())
+        )
+
         @Serial
         private const val serialVersionUID = 1L
     }
