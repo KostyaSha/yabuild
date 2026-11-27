@@ -18,6 +18,7 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
+import java.io.InvalidClassException
 import java.io.ObjectInputStream
 import java.io.ObjectOutputStream
 import java.io.ObjectStreamClass
@@ -354,30 +355,18 @@ abstract class AbstractTask : TaskParent {
     @Throws(IOException::class)
     private fun loadState(): TaskState? {
         val stateFile = file(Project.TASK_STATE_FILE)
-        if (stateFile.exists()) {
-            try {
-                FileInputStream(stateFile).use { f ->
-                    val loader = executionLoader ?: javaClass.classLoader
-                    val input = object : ObjectInputStream(f) {
-                        override fun resolveClass(desc: ObjectStreamClass): Class<*> = try {
-                            Class.forName(desc.name, false, loader)
-                        } catch (_: ClassNotFoundException) {
-                            super.resolveClass(desc)
-                        }
-                    }
-                    input.use { o ->
-                        return o.readObject() as TaskState?
-                    }
+        if (!stateFile.exists()) return null
+        FileInputStream(stateFile).use { file ->
+            val loader = executionLoader ?: javaClass.classLoader
+            val input = object : ObjectInputStream(file) {
+                override fun resolveClass(desc: ObjectStreamClass): Class<*> = try {
+                    Class.forName(desc.name, false, loader)
+                } catch (_: ClassNotFoundException) {
+                    super.resolveClass(desc)
                 }
-            } catch (e: IOException) {
-                log.error("Failed to load file", e)
-                throw e
-            } catch (e: ClassNotFoundException) {
-                log.error("Failed load file", e)
-                throw IOException(e)
             }
+            input.use { return it.readObject() as TaskState? }
         }
-        return null
     }
 
     open fun deleteState() {
@@ -392,13 +381,14 @@ abstract class AbstractTask : TaskParent {
         if (previousState == null) {
             try {
                 previousState = loadState()
-            } catch (e: IOException) {
-                log.error("Failed load previous state", e)
+            } catch (e: Exception) {
+                when (e) {
+                    is ClassNotFoundException, is InvalidClassException ->
+                        log.debug("Ignoring incompatible task state for {}: {}", getFullPath(), e.message)
+                    is IOException -> log.error("Failed load previous state", e)
+                    else -> throw e
+                }
                 deleteState()
-            } finally {
-//                if (previousState == null) {
-//                    previousState = new TaskState();
-//                }
             }
         }
         return previousState

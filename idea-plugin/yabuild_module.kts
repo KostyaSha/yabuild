@@ -83,7 +83,7 @@ tasks {
     }
     val pluginZip = zip("zip") {
         val cli = task("//:fatJar")
-        depends(pluginJar, cli)
+        depends(pluginJar, cli, task("//:cli"))
         name = "yabuild-idea-plugin"
         from = productsBuilder().also { builder ->
             builder.actions += object : IncludeFilter {

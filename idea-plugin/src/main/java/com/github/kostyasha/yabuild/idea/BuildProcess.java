@@ -71,11 +71,14 @@ final class BuildProcess implements AutoCloseable {
     private static GeneralCommandLine launcher(Path directory, String vmOption) throws IOException {
         var command = new GeneralCommandLine().withWorkingDirectory(directory).withCharset(StandardCharsets.UTF_8);
         Path wrapper = directory.resolve(WRAPPER_NAME);
+        var plugin = PluginManagerCore.getPlugin(PluginId.getId("com.github.kostyasha.yabuild"));
+        Path cli = plugin.getPluginPath().resolve("cli/yabuild.jar");
         if (Files.isRegularFile(wrapper)) {
             if (!SystemInfo.isWindows && !Files.isExecutable(wrapper)) {
                 throw new IOException("YABuild wrapper is not executable: " + wrapper);
             }
             command.setExePath(wrapper.toString());
+            command.withEnvironment("YABUILD_WRAPPER_FALLBACK_JAR", cli.toString());
             if (vmOption != null) {
                 String inherited = command.getEffectiveEnvironment().get("JDK_JAVA_OPTIONS");
                 command.withEnvironment("JDK_JAVA_OPTIONS", inherited == null ? vmOption : inherited + " " + vmOption);
@@ -83,8 +86,6 @@ final class BuildProcess implements AutoCloseable {
             return command;
         }
 
-        var plugin = PluginManagerCore.getPlugin(PluginId.getId("com.github.kostyasha.yabuild"));
-        Path cli = plugin.getPluginPath().resolve("cli/yabuild.jar");
         String jdk = EnvironmentUtil.getEnvironmentMap().get("JAVA_HOME");
         String java = SystemInfo.isWindows ? "java.exe" : "java";
         command.setExePath(jdk == null || jdk.isBlank() ? java : Path.of(jdk, "bin", java).toString());

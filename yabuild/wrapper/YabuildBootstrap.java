@@ -43,17 +43,39 @@ final class YabuildBootstrap {
         try (var input = Files.newInputStream(Path.of("yabuild", "wrapper", "yabuild-wrapper.properties"))) {
             config.load(input);
         }
+        Path cache = Path.of(System.getProperty("user.home"), ".yabuild", "cache", "wrapper");
+        String localDistribution = config.getProperty("localDistribution");
+        if (localDistribution != null && !"1".equals(System.getenv("YABUILD_BOOTSTRAP"))) {
+            Path local = Path.of(localDistribution).normalize();
+            if (local.isAbsolute() || local.startsWith("..")) {
+                throw new IOException("localDistribution must be a project-relative JAR");
+            }
+            if (Files.isRegularFile(local)) {
+                // A self-build can replace this JAR while running. Launch the immutable cached copy.
+                String checksum = digest(local);
+                return resolveJar(cache.resolve(checksum), local.toUri(), checksum);
+            }
+            String fallback = System.getenv("YABUILD_WRAPPER_FALLBACK_JAR");
+            if (fallback != null && !fallback.isBlank() && Files.isRegularFile(Path.of(fallback))) {
+                return Path.of(fallback).toAbsolutePath().toString();
+            }
+        }
         var uri = URI.create(config.getProperty("distributionUrl", ""));
         String sha256 = config.getProperty("distributionSha256", "");
         if (!sha256.matches("[0-9a-f]{64}")) throw new IOException("Invalid distribution SHA-256");
         if (!"file".equals(uri.getScheme()) && !"https".equals(uri.getScheme())) {
             throw new IOException("Distribution must use HTTPS or a local file URI");
         }
-        Path directory = Path.of(System.getProperty("user.home"), ".yabuild", "cache", "wrapper", sha256);
+        Path directory = cache.resolve(sha256);
         Files.createDirectories(directory);
         if (uri.getPath().toLowerCase(Locale.ROOT).endsWith(".zip")) {
             return resolveZip(directory, uri, sha256).resolve("lib") + File.separator + "*";
         }
+        return resolveJar(directory, uri, sha256);
+    }
+
+    private static String resolveJar(Path directory, URI uri, String sha256) throws Exception {
+        Files.createDirectories(directory);
         Path jar = directory.resolve("yabuild.jar");
         if (Files.isRegularFile(jar) && sha256.equals(digest(jar))) return jar.toString();
 

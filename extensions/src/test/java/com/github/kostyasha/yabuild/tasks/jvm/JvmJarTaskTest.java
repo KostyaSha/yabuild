@@ -1,6 +1,7 @@
 package com.github.kostyasha.yabuild.tasks.jvm;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.github.kostyasha.yabuild.api.TaskState;
 import com.github.kostyasha.yabuild.commands.CLI;
 import com.github.kostyasha.yabuild.test.TempDirResourcesFactory;
 import com.github.kostyasha.yabuild.test.TestResources;
@@ -9,6 +10,8 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.io.DataInputStream;
 import java.io.IOException;
+import java.io.ObjectInputStream;
+import java.io.ObjectStreamClass;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -25,7 +28,7 @@ class JvmJarTaskTest {
     @Test
     void rebuildsJarWhenInputsOrOutputChange(
             @TestResources(subdir = "projects/jvm_jar")
-            @TempDir(factory = TempDirResourcesFactory.class) Path project) throws IOException {
+            @TempDir(factory = TempDirResourcesFactory.class) Path project) throws IOException, ClassNotFoundException {
         var script = project.resolve("yabuild_module.kts");
         Files.writeString(script, Files.readString(script).replace("source = \"code/Hello.java\"",
                 """
@@ -39,6 +42,15 @@ class JvmJarTaskTest {
 
         var jar = project.resolve(".yabuild/library/library.jar");
         assertThat(buildLibrary(project)).isEqualTo("SUCCESS");
+        try (var input = new ObjectInputStream(Files.newInputStream(jar.resolveSibling(".state.bin"))) {
+            @Override
+            protected Class<?> resolveClass(ObjectStreamClass descriptor) throws IOException, ClassNotFoundException {
+                if (descriptor.getName().contains("JvmJarTask$")) throw new ClassNotFoundException(descriptor.getName());
+                return super.resolveClass(descriptor);
+            }
+        }) {
+            assertThat(input.readObject()).isInstanceOf(TaskState.class);
+        }
         var savedTime = Files.getLastModifiedTime(jar);
         assertThat(buildLibrary(project)).isEqualTo("UPTODATE");
         assertThat(Files.getLastModifiedTime(jar)).isEqualTo(savedTime);

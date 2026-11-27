@@ -14,6 +14,7 @@ import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
 import java.util.jar.Attributes;
 import java.util.jar.JarEntry;
@@ -83,6 +84,44 @@ class WrapperCmdTest {
     }
 
     @Test
+    void prefersTheLocalCliAndKeepsItsSnapshotWhenRebuilt() throws Exception {
+        assertEquals(0, execute("--distribution", createDistributionZip().toString()));
+        var pinned = bootstrap();
+        assertEquals(0, pinned.exitCode(), pinned.output());
+        var local = project.resolve("target/local cli.jar");
+        Files.createDirectories(local.getParent());
+        var bundled = project.resolve("bundled cli.jar");
+        writeJar(bundled, "bundled");
+        var idea = Map.of("YABUILD_WRAPPER_FALLBACK_JAR", bundled.toString());
+        assertEquals(pinned, bootstrap(idea));
+        Files.writeString(project.resolve("yabuild/wrapper/yabuild-wrapper.properties"),
+                "localDistribution=target/local cli.jar\n", java.nio.file.StandardOpenOption.APPEND);
+        assertEquals(bundled.toString(), bootstrap(idea).output().strip());
+        assertEquals(pinned, bootstrap());
+
+        writeJar(local, "original");
+        var first = bootstrap(idea);
+        assertEquals(0, first.exitCode(), first.output());
+        var snapshot = Path.of(first.output().strip());
+        assertFalse(local.equals(snapshot));
+        var original = Files.readAllBytes(local);
+        writeJar(local, "updated");
+        var second = bootstrap(idea);
+        assertEquals(0, second.exitCode(), second.output());
+        assertFalse(first.equals(second));
+        assertTrue(java.util.Arrays.equals(original, Files.readAllBytes(snapshot)));
+        assertEquals(pinned, bootstrap(Map.of("YABUILD_BOOTSTRAP", "1", "YABUILD_WRAPPER_FALLBACK_JAR", bundled.toString())));
+    }
+
+    private static void writeJar(Path path, String content) throws IOException {
+        try (var jar = new JarOutputStream(Files.newOutputStream(path))) {
+            jar.putNextEntry(new JarEntry("version"));
+            jar.write(content.getBytes(StandardCharsets.UTF_8));
+            jar.closeEntry();
+        }
+    }
+
+    @Test
     void rejectsZipChangedAfterPinningItsChecksum() throws Exception {
         Path archive = createDistributionZip();
         assertEquals(0, execute("--distribution", archive.toString()));
@@ -107,10 +146,18 @@ class WrapperCmdTest {
     }
 
     private BootstrapResult bootstrap() throws IOException, InterruptedException {
+        return bootstrap(Map.of());
+    }
+
+    private BootstrapResult bootstrap(Map<String, String> environment) throws IOException, InterruptedException {
         String executable = File.separatorChar == '\\' ? "java.exe" : "java";
         Path java = Path.of(System.getProperty("java.home"), "bin", executable);
-        var process = new ProcessBuilder(java.toString(), "-Duser.home=" + project.resolve("home"),
-                "yabuild/wrapper/YabuildBootstrap.java").directory(project.toFile()).redirectErrorStream(true).start();
+        var command = new ProcessBuilder(java.toString(), "-Duser.home=" + project.resolve("home"),
+                "yabuild/wrapper/YabuildBootstrap.java").directory(project.toFile()).redirectErrorStream(true);
+        command.environment().remove("YABUILD_BOOTSTRAP");
+        command.environment().remove("YABUILD_WRAPPER_FALLBACK_JAR");
+        command.environment().putAll(environment);
+        var process = command.start();
         try (var output = process.getInputStream()) {
             String text = new String(output.readAllBytes(), StandardCharsets.UTF_8);
             return new BootstrapResult(process.waitFor(), text);

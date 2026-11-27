@@ -89,6 +89,9 @@ class JvmJarTask : JvmSourceTask() {
             return this
         }
 
+        // Keep task-specific provider classes out of the persisted input snapshot.
+        private fun writeReplace(): Any = ProductsProvider(owner, products)
+
         companion object {
             private const val serialVersionUID = 1L
         }
