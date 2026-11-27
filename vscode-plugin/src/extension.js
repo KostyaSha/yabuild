@@ -167,7 +167,7 @@ function activate(context) {
                     }
                     const row = currentBuild?.accept(event);
                     if (row) refreshBuild();
-                    const text = buildLogText(event);
+                    const text = buildLogText(event, root.fsPath);
                     if (text !== undefined) {
                         log.appendLine(event.task ? '[' + event.task + '] ' + text : text);
                         if (row && row === selectedLog) taskLog.appendLine(text);

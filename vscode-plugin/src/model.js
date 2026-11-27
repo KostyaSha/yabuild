@@ -50,7 +50,7 @@ class Build {
             this.rows.set(event.task, row);
             this.root.children.push(row);
         }
-        const text = buildLogText(event);
+        const text = buildLogText(event, this.uri?.fsPath);
         if (text !== undefined) row.logs.push(text);
         if (event.type === 'progress') row.status = event.detail;
         if (event.type === 'finished') {
@@ -61,8 +61,17 @@ class Build {
     }
 }
 
-function buildLogText(event) {
-    if (event.type === 'message') return event.text;
+function buildLogText(event, directory) {
+    if (event.type === 'message') {
+        const source = event.declaration;
+        if (!directory || typeof source?.file !== 'string' || !source.file ||
+            !Number.isSafeInteger(source.line) || source.line < 1) return event.text;
+        const location = path.resolve(directory, source.file) + ' on line ' + source.line;
+        const declaredAt = /\(declared at .+?:\d+\)(?=:)/;
+        return declaredAt.test(event.text)
+            ? event.text.replace(declaredAt, () => '(declared at ' + location + ')')
+            : event.text + ' (' + location + ')';
+    }
     if (event.type === 'inputPrepared') return event.text ?? "Prepared input '" + event.field + "'";
 }
 

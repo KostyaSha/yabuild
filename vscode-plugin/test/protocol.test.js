@@ -1,7 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const path = require('node:path');
 const { Events } = require('../src/cli');
-const { Build, taskTree } = require('../src/model');
+const { Build, buildLogText, taskTree } = require('../src/model');
 
 test('keeps split UTF-8 and validates the first and last records', () => {
     const records = [{ type: 'protocol', version: 1 }, { type: 'message', text: 'Привет\n世界' }];
@@ -49,6 +50,21 @@ test('input checks appear in the task log with their status and one reason', () 
         "Prepared input 'name' — UPTODATE",
         "Prepared input 'olderCli'"
     ]);
+});
+
+test('build errors use linkable file and line syntax in both logs', () => {
+    const root = path.resolve('workspace');
+    const build = new Build('//tests:test', { fsPath: root });
+    const event = {
+        type: 'message', task: '//tests:test',
+        text: 'Failed (declared at tests and tools/yabuild_module.kts:23): java.io.IOException: Command exit code: 1',
+        declaration: { file: 'tests and tools/yabuild_module.kts', line: 23 }
+    };
+    const file = path.resolve(root, event.declaration.file);
+    const text = 'Failed (declared at ' + file + ' on line 23): java.io.IOException: Command exit code: 1';
+    assert.deepEqual(build.accept(event).logs, [text]);
+    assert.equal(buildLogText(event, root), text);
+    assert.equal(buildLogText({ ...event, declaration: undefined }, root), event.text);
 });
 
 test('build rows use declarations from their own invocation, including rows created during loading', () => {

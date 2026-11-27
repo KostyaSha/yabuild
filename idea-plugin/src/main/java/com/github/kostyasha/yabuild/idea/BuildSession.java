@@ -79,6 +79,7 @@ final class BuildSession {
         descriptor.setActivateToolWindowWhenAdded(!loading);
         descriptor.setActivateToolWindowWhenFailed(true);
         descriptor.withProcessHandler(stopHandler, null);
+        descriptor.withExecutionFilter(new BuildDeclarationFilter(project, directory));
         // IDEA includes restart actions in the Build popup even with multiple rows selected.
         descriptor.withRestartAction(forceRerun(actions, null));
         descriptor.withContextAction(node -> {
