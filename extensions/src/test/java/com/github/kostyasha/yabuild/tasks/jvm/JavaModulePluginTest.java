@@ -75,6 +75,12 @@ class JavaModulePluginTest {
         assertThat(project.resolve(".yabuild/testJavac/classes/LibraryTest.class")).exists();
         assertThat(project.resolve(".yabuild/testResources/resources/test-data.txt")).exists();
 
+        var events = project.resolve("test-events.jsonl");
+        assertThat(CLI.getCommandLine().execute("build", "-p", project.toString(), "-j", "3",
+                "--events-file", events.toString(), "//:test")).isZero();
+        assertThat(Files.readString(events)).contains("\"task\":\"//:test\",\"result\":\"UPTODATE\"")
+                .doesNotContain("\"type\":\"test\"");
+
         assertThat(run(project, "build")).isZero();
         try (var jar = new JarFile(archive.toFile())) {
             assertThat(jar.getJarEntry("Library.class")).isNotNull();
@@ -82,9 +88,17 @@ class JavaModulePluginTest {
             assertThat(jar.getJarEntry("test-data.txt")).isNull();
         }
 
-        Files.writeString(project.resolve("src/test/resources/test-data.txt"), "unexpected");
+        var main = project.resolve("src/main/java/Library.java");
+        var original = Files.readString(main);
+        Files.writeString(main, original.replace("\"sample\"", "\"unexpected\""));
+        assertThat(run(project, "test")).isNotZero();
+        Files.writeString(main, original);
+        assertThat(run(project, "test")).isZero();
+
+        Files.delete(project.resolve("src/test/resources/test-data.txt"));
         assertThat(run(project, "jar")).isZero();
         assertThat(run(project, "build")).isNotZero();
+        assertThat(project.resolve(".yabuild/testResources/resources/test-data.txt")).doesNotExist();
     }
 
     private int run(Path project, String task) {

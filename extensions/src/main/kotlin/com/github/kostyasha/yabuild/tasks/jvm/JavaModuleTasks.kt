@@ -48,7 +48,7 @@ class JvmCompileTask : JvmSourceTask() {
 
     override fun doBuild() {
         val module = getModule()
-        val output = dir("classes").absoluteFile.apply { mkdirs() }
+        val output = dir("classes").absoluteFile.apply { recreateJvmOutput() }
         val main = mainCompilation?.let { module.getTask(it) as JvmSourceTask }
         compileSources(module.dir("").absoluteFile, output, module.javaSources(sourceScope), requireSources = false,
             main = main)
@@ -71,7 +71,7 @@ class JvmResourcesTask : AbstractTask() {
 
     override fun doBuild() {
         val module = getModule()
-        val output = dir("resources").apply { mkdirs() }
+        val output = dir("resources").apply { recreateJvmOutput() }
         (directories ?: module.javaSources(sourceScope).resources)
             .map(module::dir).filter(File::isDirectory).forEach { it.copyRecursively(output, overwrite = true) }
         resources = products("resources")
@@ -169,6 +169,7 @@ class JvmDocsTask : AbstractTask() {
 
 @Task(JvmTestSpec::class, sharedTypes = [JvmSourceTask::class])
 class JvmModuleTestTask : AbstractTask(), SelectableTestTask {
+    @Input(required = false)
     private var selectedTest: String? = null
 
     override fun selectTest(id: String) {
@@ -183,11 +184,22 @@ class JvmModuleTestTask : AbstractTask(), SelectableTestTask {
     @Input(required = false)
     var reuseForks: Boolean? = null
 
-    override val isAlwaysRun get() = true
+    @Input
+    private val testInputs = JUnitInputs(this) {
+        val module = getModule()
+        val base = module.dir("").absoluteFile
+        val tests = module.getTask("testJavac") as JvmSourceTask
+        mapOf(
+            "testClasses" to listOf(tests.dir("classes")),
+            "classpath" to testClasspath(module, base, tests),
+            "javaRuntime" to junitJavaInputs(base, tests.javaHome)
+        )
+    }
+
+    override val isAlwaysRun get() = selectedTest != null
 
     override fun doBuild() {
         val module = getModule()
-        val main = module.getTask("javac") as JvmSourceTask
         val tests = module.getTask("testJavac") as JvmSourceTask
         val testClasses = tests.dir("classes").absoluteFile
         if (selectedTest == null && testClasses.walkTopDown().none { it.isFile && it.extension == "class" }) {
@@ -195,12 +207,16 @@ class JvmModuleTestTask : AbstractTask(), SelectableTestTask {
             return
         }
         val base = module.dir("").absoluteFile
+        runJUnit(module, getFullPath(), base, tests.javaHome, testClasses, testClasspath(module, base, tests),
+            parallelism, forks, reuseForks, selectedTest)
+    }
+
+    private fun testClasspath(module: Module, base: File, tests: JvmSourceTask): List<File> {
+        val main = module.getTask("javac") as JvmSourceTask
         val testResources = requireNotNull(module.getTask("testResources")).dir("resources").absoluteFile
         val mainResources = requireNotNull(module.getTask("resources")).dir("resources").absoluteFile
-        val classpath = listOf(testResources, mainResources, main.dir("classes").absoluteFile) +
+        return listOf(testResources, mainResources, main.dir("classes").absoluteFile) +
             tests.libraries(base) + main.libraries(base)
-        runJUnit(module, getFullPath(), base, tests.javaHome, testClasses, classpath, parallelism, forks, reuseForks,
-            selectedTest)
     }
 }
 

@@ -19,12 +19,67 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.jar.JarEntry;
+import java.util.jar.JarOutputStream;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 class JUnitTaskTest {
+    @Test
+    void rerunsTheFullSuiteWhenTestInputsChange(@TestResources(subdir = "projects/junit")
+            @TempDir(factory = TempDirResourcesFactory.class) Path project) throws IOException {
+        writeClasspath(project);
+        var jar = project.resolve("fixture.jar");
+        var classpath = project.resolve("test.classpath");
+        Files.writeString(classpath, Files.readString(classpath) + File.pathSeparator + jar);
+        writeFixtureJar(jar, 1);
+        var source = project.resolve("src/test/java/ExampleTest.java");
+        Files.writeString(source, """
+                import org.junit.jupiter.api.Test;
+                class ExampleTest {
+                    @Test void first() {}
+                    @Test void second() {}
+                }
+                """);
+        var resources = project.resolve("src/test/resources/junit-task-fixture.txt");
+        var events = project.resolve("incremental-tests.jsonl");
+
+        assertThat(testBuild(project, events)).contains("\"result\":\"SUCCESS\"", "first()", "second()");
+        assertThat(testBuild(project, events)).contains("\"result\":\"UPTODATE\"").doesNotContain("\"type\":\"test\"");
+
+        Files.writeString(resources, "changed resource");
+        assertThat(testBuild(project, events)).contains("\"result\":\"SUCCESS\"", "first()", "second()");
+        Files.writeString(source, Files.readString(source).replace("first()", "renamed()"));
+        assertThat(testBuild(project, events)).contains("\"result\":\"SUCCESS\"", "renamed()", "second()");
+        writeFixtureJar(jar, 2);
+        assertThat(testBuild(project, events)).contains("\"result\":\"SUCCESS\"", "renamed()", "second()");
+        assertThat(testBuild(project, events)).contains("\"result\":\"UPTODATE\"").doesNotContain("\"type\":\"test\"");
+
+        String selection = "[engine:junit-jupiter]/[class:ExampleTest]/[method:renamed()]";
+        assertThat(CLI.getCommandLine().execute("build", "-p", project.toString(), "--events-file", events.toString(),
+                "--test-id", selection, "//:test")).isZero();
+        assertThat(Files.readString(events)).contains("\"result\":\"SUCCESS\"", "renamed()").doesNotContain("second()");
+        assertThat(testBuild(project, events)).contains("\"result\":\"SUCCESS\"", "renamed()", "second()");
+    }
+
+    private static String testBuild(Path project, Path events) throws IOException {
+        assertThat(CLI.getCommandLine().execute("build", "-p", project.toString(), "--events-file", events.toString(),
+                "//:test")).isZero();
+        return Files.readString(events);
+    }
+
+    private static void writeFixtureJar(Path jar, int value) throws IOException {
+        try (var archive = new JarOutputStream(Files.newOutputStream(jar))) {
+            var entry = new JarEntry("fixture.txt");
+            entry.setTime(0);
+            archive.putNextEntry(entry);
+            archive.write(value);
+            archive.closeEntry();
+        }
+    }
+
     @Test
     void runsTestsWithResourcesAndFailsWhenNoTestsRemain(@TestResources(subdir = "projects/junit")
             @TempDir(factory = TempDirResourcesFactory.class) Path project) throws IOException {
@@ -247,7 +302,7 @@ class JUnitTaskTest {
         Files.createFile(project.resolve("third-fails"));
         var log = project.resolve("failure.log");
         assertThat(CLI.getCommandLine().execute("build", "-p", project.toString(),
-                "--log-file", log.toString(), "//:test")).isNotZero();
+                "--rerun", "//:test", "--log-file", log.toString(), "//:test")).isNotZero();
         assertThat(Files.readString(log)).contains("JUnit totals: 4 found, 3 passed, 1 failed");
     }
 

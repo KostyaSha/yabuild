@@ -279,5 +279,10 @@ The optional `parallelism` input sets the JUnit Jupiter pool size within each
 test JVM. When it is omitted, Jupiter uses the suite's JUnit configuration.
 `--jobs` controls parallel YABuild tasks independently.
 
+JUnit tasks report `UPTODATE` when their inputs match the last successful
+full run. Changes to test sources or compiled classes, resources, classpath
+contents, or test settings run the entire suite. Use `--rerun //:test` to
+force a full run, for example if the tests depend on external state.
+
 The [test-runner module](../test-runner/README.md) provides the forked process
 runner and JUnit adapter as a separate library.

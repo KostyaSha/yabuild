@@ -6,6 +6,7 @@ import com.github.kostyasha.yabuild.api.Input
 import com.github.kostyasha.yabuild.api.SelectableTestTask
 import com.github.kostyasha.yabuild.api.TaskInstance
 import com.github.kostyasha.yabuild.api.module.Module
+import com.github.kostyasha.yabuild.api.module.SourceScope
 import com.github.kostyasha.yabuild.dsl.Task
 import com.github.kostyasha.yabuild.dsl.kts.TasksDsl
 import com.github.kostyasha.yabuild.exceptions.YABuildException
@@ -13,7 +14,6 @@ import com.github.kostyasha.yabuild.logging.BuildEvent
 import com.github.kostyasha.yabuild.tasks.input
 import java.io.File
 import java.io.IOException
-import java.nio.file.Files
 import java.util.function.Consumer
 
 fun TasksDsl.junit(name: String, configure: JUnitSpec.() -> Unit = {}): TaskInstance =
@@ -22,6 +22,7 @@ fun TasksDsl.junit(name: String, configure: JUnitSpec.() -> Unit = {}): TaskInst
 /** Compiles the module's tests and runs them in a separate JUnit Platform JVM. */
 @Task(JUnitSpec::class)
 class JUnitTask : JvmSourceTask(), SelectableTestTask {
+    @Input(required = false)
     private var selectedTest: String? = null
 
     override fun selectTest(id: String) {
@@ -36,23 +37,43 @@ class JUnitTask : JvmSourceTask(), SelectableTestTask {
     @Input(required = false)
     var reuseForks: Boolean? = null
 
-    override val isAlwaysRun get() = true
+    @Input
+    private val testInputs = JUnitInputs(this) {
+        val module = getModule()
+        val base = module.dir("").absoluteFile
+        val scope = testScope(module)
+        val kotlin = kotlinSources(base, scope)
+        mapOf(
+            "javaSources" to javaSources(base, scope).map(::File),
+            "kotlinSources" to kotlin.map(::File),
+            "classpath" to testClasspath(base, scope),
+            "kotlinCompilerClasspath" to if (kotlin.isEmpty()) emptyList() else compilerLibraries(base),
+            "javaRuntime" to junitJavaInputs(base, javaHome)
+        )
+    }
+
+    override val isAlwaysRun get() = selectedTest != null
 
     override fun doBuild() {
         val module = getModule()
-        val scope = sourceScope?.let(module::sourceScope) ?: module.sourceScopes["test"] ?: conventionalTest
+        val scope = testScope(module)
         val base = module.dir("").absoluteFile
         val classes = dir("classes").absoluteFile
         try {
-            if (!classes.deleteRecursively()) throw IOException("Cannot clear test classes in $classes")
-            Files.createDirectories(classes.toPath())
+            classes.recreateJvmOutput()
             compileSources(base, classes, scope, requireSources = true)
         } catch (e: IOException) {
             throw YABuildException("JUnit tests failed in ${module.getPath()}: ${e.message}", e)
         }
-        runJUnit(module, getFullPath(), base, javaHome, classes, scope.resources.map(base::resolve) + libraries(base),
+        runJUnit(module, getFullPath(), base, javaHome, classes, testClasspath(base, scope),
             parallelism, forks, reuseForks, selectedTest)
     }
+
+    private fun testScope(module: Module): SourceScope =
+        sourceScope?.let(module::sourceScope) ?: module.sourceScopes["test"] ?: conventionalTest
+
+    private fun testClasspath(base: File, scope: SourceScope): List<File> =
+        scope.resources.map(base::resolve) + libraries(base)
 }
 
 class JUnitSpec(task: TaskInstance) : JvmCompileSpec(task) {
