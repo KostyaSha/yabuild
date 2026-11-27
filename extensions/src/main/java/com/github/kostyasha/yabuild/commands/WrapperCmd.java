@@ -21,6 +21,7 @@ import java.util.Locale;
 import java.util.concurrent.Callable;
 import java.util.jar.Attributes;
 import java.util.jar.JarFile;
+import java.util.zip.ZipFile;
 
 @CommandLine.Command(name = "wrapper", mixinStandardHelpOptions = true,
         description = "Create or update the project wrapper for a pinned YABuild distribution.")
@@ -31,8 +32,8 @@ public final class WrapperCmd implements YABuildCmd, Callable<Integer> {
     @CommandLine.Option(names = {"-p", "--projectPath"}, defaultValue = ".", description = "Project root")
     private Path root;
 
-    @CommandLine.Option(names = "--distribution", required = true, paramLabel = "JAR_OR_URL",
-            description = "Local YABuild CLI JAR or HTTPS distribution URL")
+    @CommandLine.Option(names = "--distribution", required = true, paramLabel = "ARCHIVE_OR_URL",
+            description = "Local YABuild distribution ZIP or CLI JAR, or an HTTPS URL")
     private String distribution;
 
     @CommandLine.Option(names = "--sha256", paramLabel = "HEX",
@@ -53,26 +54,18 @@ public final class WrapperCmd implements YABuildCmd, Callable<Integer> {
             }
             if (sha256 == null) throw invalid("--sha256 is required for an HTTPS distribution");
         } else {
-            if (distribution.contains("://")) throw invalid("Distribution must be a local JAR or HTTPS URL");
-            Path jar = Path.of(distribution).toAbsolutePath().normalize();
-            if (!Files.isRegularFile(jar)) throw invalid("Distribution JAR does not exist: " + jar);
-            try (var archive = new JarFile(jar.toFile())) {
-                var manifest = archive.getManifest();
-                var mainClass = CLI.class.getName();
-                if (manifest == null || !mainClass.equals(manifest.getMainAttributes().getValue(Attributes.Name.MAIN_CLASS))
-                        || archive.getJarEntry(mainClass.replace('.', '/') + ".class") == null
-                        || archive.getJarEntry("picocli/CommandLine.class") == null) {
-                    throw invalid("The distribution must be a runnable YABuild CLI JAR");
-                }
-            }
-            uri = jar.toUri();
+            if (distribution.contains("://")) throw invalid("Distribution must be a local archive or HTTPS URL");
+            Path path = Path.of(distribution).toAbsolutePath().normalize();
+            if (!Files.isRegularFile(path)) throw invalid("Distribution archive does not exist: " + path);
+            uri = path.toUri();
+            validateArchive(path, uri.getPath().toLowerCase(Locale.ROOT).endsWith(".zip"));
             var digest = MessageDigest.getInstance("SHA-256");
-            try (var bytes = new DigestInputStream(Files.newInputStream(jar), digest)) {
+            try (var bytes = new DigestInputStream(Files.newInputStream(path), digest)) {
                 bytes.transferTo(OutputStream.nullOutputStream());
             }
             String actual = HexFormat.of().formatHex(digest.digest());
             if (sha256 != null && !actual.equalsIgnoreCase(sha256)) {
-                throw invalid("SHA-256 does not match " + jar);
+                throw invalid("SHA-256 does not match " + path);
             }
             sha256 = actual;
         }
@@ -93,6 +86,29 @@ public final class WrapperCmd implements YABuildCmd, Callable<Integer> {
         }
         spec.commandLine().getOut().println("YABuild wrapper configured in " + root.toAbsolutePath().normalize());
         return CommandLine.ExitCode.OK;
+    }
+
+    private void validateArchive(Path path, boolean zip) throws IOException {
+        if (zip) {
+            try (var archive = new ZipFile(path.toFile())) {
+                for (var name : new String[]{"bin/yabuild", "bin/yabuild.cmd", "lib/core.jar", "lib/extensions.jar"}) {
+                    var entry = archive.getEntry("yabuild/" + name);
+                    if (entry == null || entry.isDirectory()) {
+                        throw invalid("Expected a YABuild distribution ZIP containing yabuild/" + name);
+                    }
+                }
+            }
+            return;
+        }
+        try (var archive = new JarFile(path.toFile())) {
+            var manifest = archive.getManifest();
+            var mainClass = CLI.class.getName();
+            if (manifest == null || !mainClass.equals(manifest.getMainAttributes().getValue(Attributes.Name.MAIN_CLASS))
+                    || archive.getJarEntry(mainClass.replace('.', '/') + ".class") == null
+                    || archive.getJarEntry("picocli/CommandLine.class") == null) {
+                throw invalid("The distribution must be a runnable YABuild CLI JAR");
+            }
+        }
     }
 
     private void checkGenerated(Path path) throws IOException {

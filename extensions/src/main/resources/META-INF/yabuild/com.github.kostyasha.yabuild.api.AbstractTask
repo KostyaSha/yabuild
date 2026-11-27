@@ -13,6 +13,7 @@ com.github.kostyasha.yabuild.tasks.java.JavaBinaryTask
 com.github.kostyasha.yabuild.tasks.java.JavaLibraryTask
 com.github.kostyasha.yabuild.tasks.java.JavacTask
 com.github.kostyasha.yabuild.tasks.java.SyncTask
+com.github.kostyasha.yabuild.tasks.jvm.BinaryDistributionTask
 com.github.kostyasha.yabuild.tasks.jvm.FatJarTask
 com.github.kostyasha.yabuild.tasks.jvm.JvmJarTask
 com.github.kostyasha.yabuild.tasks.jvm.JUnitTask

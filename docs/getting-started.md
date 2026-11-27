@@ -24,10 +24,11 @@ Without `-p`, the CLI uses the current directory as the project root. See the [p
 ## Create or update the wrapper
 
 Run `wrapper` once with an existing YABuild distribution. Run it again with
-another distribution to update the wrapper.
+another distribution to update the wrapper. For the local example below, first
+[build the distribution ZIP](#build-yabuild-with-yabuild).
 
 ```sh
-java -jar "$cli" wrapper --distribution "$cli"
+java -jar "$cli" wrapper --distribution target/yabuild/dist/yabuild-bin.zip
 ./yabuildw list
 ```
 
@@ -35,14 +36,16 @@ For a shared project, use a published HTTPS distribution and its SHA-256.
 Commit `yabuildw`, `yabuildw.cmd`, and both files under `yabuild/wrapper/`.
 
 ```sh
-java -jar "$cli" wrapper --distribution https://builds.example.org/yabuild.jar \
+java -jar "$cli" wrapper --distribution https://builds.example.org/yabuild-bin.zip \
   --sha256 "$release_sha256"
 ```
 
 Use `-p` to generate the wrapper in another project. A local distribution
-records an absolute path to the JAR and computes its SHA-256 automatically.
-The wrapper requires JDK 17 or later and verifies the JAR in the user cache.
-It resolves the distribution on first use and runs from the project root.
+records an absolute path to the archive and computes its SHA-256 automatically.
+The wrapper requires JDK 17 or later. It verifies the ZIP before extracting
+it into the user cache and runs YABuild from the project root. URLs for ZIP
+distributions must end in `.zip` before any query parameters. Existing
+wrapper configurations with a runnable JAR are still supported.
 Use `yabuildw.cmd` on Windows. Set `YABUILD_CLASSPATH` to add plugin JARs,
 separated by `:` on Unix and `;` on Windows.
 
@@ -83,9 +86,20 @@ the versions pinned in `runtime-deps.lock` and `test-deps.lock`. Later builds
 reuse the [shared Maven cache](maven-dependencies.md).
 
 The distribution build compiles the Java and Kotlin modules, runs both JUnit
-test suites, and writes the runnable `yabuild.jar`, module JARs, and
-`yabuild-docs.zip` to `target/yabuild/dist/`. You can also build `//core:jar`,
-`//:test`, or `//:docs` with the same launcher.
+test suites, and writes `yabuild-bin.zip`, `yabuild-bin.zip.sha256`, and
+`yabuild-docs.zip` to `target/yabuild/dist/`. The binary ZIP includes Unix
+and Windows launchers under `yabuild/bin/` and the runtime JARs under
+`yabuild/lib/`.
+
+```sh
+cd target/yabuild/dist
+shasum -a 256 -c yabuild-bin.zip.sha256
+unzip yabuild-bin.zip
+./yabuild/bin/yabuild --help
+```
+
+On Windows, use `yabuild\bin\yabuild.cmd`. Use `//:fatJar` to build the
+standalone JAR separately.
 
 ### Refresh dependency locks
 

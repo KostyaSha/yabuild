@@ -1,0 +1,12 @@
+#!/bin/sh
+set -eu
+
+distribution_dir=$(CDPATH= cd "$(dirname "$0")/.." && pwd)
+if [ -n "${JAVA_HOME:-}" ]; then
+    java="$JAVA_HOME/bin/java"
+else
+    java=java
+fi
+
+classpath="$distribution_dir/lib/*${YABUILD_CLASSPATH:+:$YABUILD_CLASSPATH}"
+exec "$java" -cp "$classpath" com.github.kostyasha.yabuild.commands.CLI "$@"

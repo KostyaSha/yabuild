@@ -23,6 +23,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.zip.ZipFile;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.fail;
@@ -30,7 +31,7 @@ import static org.junit.jupiter.api.Assertions.fail;
 // A distribution build runs the module tests itself. Only the Maven integration profile enables this test.
 @EnabledIfSystemProperty(named = "yabuild.distCacheIT", matches = "true")
 class DistMavenCacheIT {
-    private static final List<String> MODULES = List.of("core", "groovy-dsl", "kotlin-dsl", "tests", "extensions");
+    private static final List<String> MODULES = List.of("core", "groovy-dsl", "kotlin-dsl", "test-runner", "tests", "extensions");
 
     @Test
     void buildsTwoDistributionsWithOneRoundOfMavenDownloads(
@@ -77,6 +78,8 @@ class DistMavenCacheIT {
             Files.copy(source.resolve(file), destination.resolve(file));
         }
         copyTree(source.resolve("docs"), destination.resolve("docs"));
+        Files.createDirectory(destination.resolve("src"));
+        copyTree(source.resolve("src/dist"), destination.resolve("src/dist"));
         for (String module : MODULES) {
             Path target = Files.createDirectory(destination.resolve(module));
             Files.copy(source.resolve(module).resolve("yabuild_module.kts"), target.resolve("yabuild_module.kts"));
@@ -122,9 +125,18 @@ class DistMavenCacheIT {
             if (process.isAlive()) process.destroyForcibly();
         }
 
-        try (var files = Files.list(project.resolve("target/yabuild/dist"))) {
+        Path dist = project.resolve("target/yabuild/dist");
+        try (var files = Files.list(dist)) {
             assertThat(files.map(path -> path.getFileName().toString()).toList()).contains(
-                    "core.jar", "extensions.jar", "groovy-dsl.jar", "kotlin-dsl.jar", "yabuild-docs.zip", "yabuild.jar");
+                    "yabuild-bin.zip", "yabuild-bin.zip.sha256", "yabuild-docs.zip");
+        }
+        Path binaryZip = dist.resolve("yabuild-bin.zip");
+        try (var archive = new ZipFile(binaryZip.toFile()); var bytes = Files.newInputStream(binaryZip)) {
+            assertThat(archive.stream().map(entry -> entry.getName()).toList()).contains(
+                    "yabuild/bin/yabuild", "yabuild/bin/yabuild.cmd", "yabuild/lib/core.jar", "yabuild/lib/extensions.jar",
+                    "yabuild/lib/groovy-dsl.jar", "yabuild/lib/kotlin-dsl.jar", "yabuild/lib/test-runner.jar");
+            assertThat(Files.readString(dist.resolve("yabuild-bin.zip.sha256")))
+                    .isEqualTo(DigestUtils.sha256Hex(bytes) + "  yabuild-bin.zip\n");
         }
         return Files.readAllLines(log);
     }

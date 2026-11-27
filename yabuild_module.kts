@@ -3,6 +3,7 @@ import com.github.kostyasha.yabuild.tasks.maven.MavenResolution
 import com.github.kostyasha.yabuild.tasks.maven.mavenRepo
 import com.github.kostyasha.yabuild.api.io.Product
 import com.github.kostyasha.yabuild.tasks.EmptyTask
+import com.github.kostyasha.yabuild.tasks.jvm.binaryDistribution
 import com.github.kostyasha.yabuild.tasks.jvm.fatJar
 import com.github.kostyasha.yabuild.tasks.zip
 import com.github.kostyasha.yabuild.tasks.java.sync
@@ -45,16 +46,26 @@ tasks {
         depends("//extensions:test", "//tests:test")
     }
     val jars = listOf("//extensions:jar", "//groovy-dsl:jar", "//kotlin-dsl:jar", "//core:jar", "//test-runner:jar")
+    val runtime = jars + "//:runtime-deps"
     fatJar("fatJar") {
-        val runtime = jars + "//:runtime-deps"
         depends(runtime)
         moduleJars = runtime
         jarName = "yabuild.jar"
         mainClass = "com.github.kostyasha.yabuild.commands.CLI"
     }
+    binaryDistribution("binZip") {
+        depends(runtime)
+        libraries = runtime.map { task(it) }
+        from = listOf(
+            Product.newProduct(file("src/dist/bin/yabuild"), "bin/yabuild"),
+            Product.newProduct(file("src/dist/bin/yabuild.cmd"), "bin/yabuild.cmd"),
+            Product.newProduct(file("LICENSE")),
+            Product.newProduct(file("README.md"))
+        )
+    }
     sync("dist") {
         depends("test")
-        from = (jars + listOf("docs", "fatJar")).map { task(it) }
+        from = listOf(task("docs"), task("binZip"))
         to = dir("target/yabuild/dist")
     }
 }

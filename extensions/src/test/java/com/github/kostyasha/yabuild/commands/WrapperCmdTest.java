@@ -4,18 +4,23 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import picocli.CommandLine;
 
+import java.io.File;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Properties;
 import java.util.jar.Attributes;
 import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
 import java.util.jar.Manifest;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -60,6 +65,59 @@ class WrapperCmdTest {
         assertEquals(CommandLine.ExitCode.USAGE, execute("--distribution", "https://example.org/yabuild.jar"));
         assertFalse(Files.exists(project.resolve("yabuildw")));
     }
+
+    @Test
+    void installsZipAndReusesExtractedDistribution() throws Exception {
+        Path archive = createDistributionZip();
+        assertEquals(0, execute("--distribution", archive.toString()));
+        String sha256 = properties().getProperty("distributionSha256");
+        Path installed = project.resolve("home/.yabuild/cache/wrapper").resolve(sha256).resolve("yabuild");
+
+        var first = bootstrap();
+        assertEquals(0, first.exitCode(), first.output());
+        assertTrue(first.output().contains(installed.resolve("lib") + File.separator + "*"));
+        assertTrue(Files.isRegularFile(installed.resolve("lib/extensions.jar")));
+
+        Files.delete(archive);
+        assertEquals(first, bootstrap());
+    }
+
+    @Test
+    void rejectsZipChangedAfterPinningItsChecksum() throws Exception {
+        Path archive = createDistributionZip();
+        assertEquals(0, execute("--distribution", archive.toString()));
+        Files.writeString(archive, "changed after wrapper generation");
+
+        var result = bootstrap();
+        assertEquals(1, result.exitCode());
+        assertTrue(result.output().contains("Distribution SHA-256 mismatch"));
+        Path cache = project.resolve("home/.yabuild/cache/wrapper").resolve(properties().getProperty("distributionSha256"));
+        assertFalse(Files.exists(cache.resolve("yabuild")));
+    }
+
+    private Path createDistributionZip() throws IOException {
+        Path archive = project.resolve("yabuild-bin.zip");
+        try (var zip = new ZipOutputStream(Files.newOutputStream(archive))) {
+            for (String name : List.of("bin/yabuild", "bin/yabuild.cmd", "lib/core.jar", "lib/extensions.jar")) {
+                zip.putNextEntry(new ZipEntry("yabuild/" + name));
+                zip.closeEntry();
+            }
+        }
+        return archive;
+    }
+
+    private BootstrapResult bootstrap() throws IOException, InterruptedException {
+        String executable = File.separatorChar == '\\' ? "java.exe" : "java";
+        Path java = Path.of(System.getProperty("java.home"), "bin", executable);
+        var process = new ProcessBuilder(java.toString(), "-Duser.home=" + project.resolve("home"),
+                "yabuild/wrapper/YabuildBootstrap.java").directory(project.toFile()).redirectErrorStream(true).start();
+        try (var output = process.getInputStream()) {
+            String text = new String(output.readAllBytes(), StandardCharsets.UTF_8);
+            return new BootstrapResult(process.waitFor(), text);
+        }
+    }
+
+    private record BootstrapResult(int exitCode, String output) {}
 
     @Test
     void rejectsJarWithoutRunnableCli() throws IOException {
