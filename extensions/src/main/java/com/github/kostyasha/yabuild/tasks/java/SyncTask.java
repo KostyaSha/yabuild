@@ -13,7 +13,7 @@ import java.util.List;
 
 import static com.github.kostyasha.yabuild.utils.ProductUtils.copySmart;
 
-@Task
+@Task(SyncSpec.class)
 public class SyncTask extends AbstractTask {
     @Input
     ProductsProvider from;

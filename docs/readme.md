@@ -211,6 +211,32 @@ Set `jarName` for the output filename, `mainClass` for a runnable JAR, and
 `manifestAttributes` for additional manifest entries. Both tasks resolve
 relative input paths from the module directory.
 
+## ZIP archives and file synchronization
+
+Use `zip` to package file products and `sync` to copy file products to a
+module-relative directory. In Kotlin, these specs accept the usual task
+inputs, including product builders and lists of task references.
+
+```kotlin
+import com.github.kostyasha.yabuild.tasks.java.sync
+import com.github.kostyasha.yabuild.tasks.zip
+
+tasks {
+    zip("docs") {
+        from = productsBuilder().includeDir("docs")
+        name = "documentation"
+    }
+    sync("dist") {
+        from = listOf(task("docs"))
+        to = dir("target/dist")
+    }
+}
+```
+
+The task reference in `from` makes `dist` depend on `docs`. The destination
+receives `documentation.zip`. File products declared in `from` are
+fingerprinted when the task checks its inputs during a build.
+
 ## JUnit tests
 
 `JUnitTask` compiles Java and Kotlin test sources and runs the tests in a

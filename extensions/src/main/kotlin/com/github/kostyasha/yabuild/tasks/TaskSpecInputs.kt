@@ -2,10 +2,10 @@ package com.github.kostyasha.yabuild.tasks
 
 import com.github.kostyasha.yabuild.dsl.TaskSpec
 import kotlin.properties.ReadWriteProperty
-import kotlin.reflect.KMutableProperty1
 import kotlin.reflect.KProperty
+import kotlin.reflect.KProperty1
 
-internal fun <V> input(field: KMutableProperty1<*, V>, default: V): ReadWriteProperty<TaskSpec, V> =
+internal fun <V> input(field: KProperty1<*, V>, default: V): ReadWriteProperty<TaskSpec, V> =
     object : ReadWriteProperty<TaskSpec, V> {
         @Suppress("UNCHECKED_CAST")
         override fun getValue(thisRef: TaskSpec, property: KProperty<*>): V =

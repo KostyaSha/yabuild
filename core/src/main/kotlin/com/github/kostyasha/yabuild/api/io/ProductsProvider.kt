@@ -58,7 +58,13 @@ open class ProductsProvider private constructor(@Transient open val taskParent: 
     @Synchronized
     @Throws(YABuildException::class)
     open fun build(): ProductsProvider {
-        if (products != null && !products!!.isEmpty()) {
+        val existing = products
+        if (!existing.isNullOrEmpty()) {
+            try {
+                existing.forEach { it.fingerprintInput() }
+            } catch (e: ProductException) {
+                throw ProductsProviderException(e)
+            }
             return this
         }
 

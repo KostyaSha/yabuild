@@ -37,6 +37,9 @@ open class Product(open val src: String?, open val dst: String?) : Serializable 
     open val digest: ByteArray? get() = digestSHA
 
     @Transient
+    private var fingerprintedAsInput = false
+
+    @Transient
     open var dirty: Boolean? = false
 
     constructor(from: Product) : this(from.src, from.dst, HashMap<Any?, Any?>(from.meta)) {
@@ -80,6 +83,15 @@ open class Product(open val src: String?, open val dst: String?) : Serializable 
         refreshMTime()
         refreshDigest()
         return this
+    }
+
+    @Synchronized
+    internal fun fingerprintInput() {
+        // Refresh files declared as inputs on every build, while reusing fingerprints supplied by producers.
+        if (digest == null || fingerprintedAsInput) {
+            fingerprint()
+            fingerprintedAsInput = true
+        }
     }
 
     /**

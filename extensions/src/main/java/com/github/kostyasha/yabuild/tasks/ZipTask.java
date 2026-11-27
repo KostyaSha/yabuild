@@ -12,7 +12,7 @@ import com.github.kostyasha.yabuild.utils.ArchiveUtils;
 import java.io.File;
 import java.io.IOException;
 
-@Task
+@Task(ZipSpec.class)
 public class ZipTask extends AbstractTask {
 
     @Input
