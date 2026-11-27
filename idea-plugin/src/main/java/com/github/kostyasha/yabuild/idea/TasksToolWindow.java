@@ -32,6 +32,7 @@ import com.intellij.openapi.wm.ToolWindow;
 import com.intellij.openapi.wm.ToolWindowFactory;
 import com.intellij.ui.components.JBLabel;
 import com.intellij.ui.components.JBScrollPane;
+import com.intellij.ui.components.JBTextField;
 import org.jetbrains.annotations.NotNull;
 
 import javax.swing.*;
@@ -69,7 +70,7 @@ public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
         private Path directory;
         private final TaskTree tasks = new TaskTree();
         private final ActionToolbar toolbar;
-        private final JSpinner jobs = new JSpinner(new SpinnerNumberModel(1, 1, Integer.MAX_VALUE, 1));
+        private final JBTextField jobs = new JBTextField(4);
         private final JBLabel status = new JBLabel();
         private IdeaSourceLayout sourceLayout;
         private boolean busy;
@@ -99,9 +100,9 @@ public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
             header.add(toolbar.getComponent(), BorderLayout.CENTER);
             var workers = new JPanel(new FlowLayout(FlowLayout.TRAILING, 4, 0));
             var jobsLabel = new JBLabel("Jobs");
-            var jobsField = ((JSpinner.NumberEditor) jobs.getEditor()).getTextField();
-            jobsField.setColumns(3);
-            jobsLabel.setLabelFor(jobsField);
+            jobs.getEmptyText().setText("Auto");
+            jobs.setToolTipText("Maximum parallel tasks. Leave blank to use the processors available to YABuild.");
+            jobsLabel.setLabelFor(jobs);
             workers.add(jobsLabel);
             workers.add(jobs);
             header.add(workers, BorderLayout.EAST);
@@ -369,13 +370,26 @@ public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
                 status.setText("Trust this project in IDEA to load or run tasks");
                 return;
             }
+            boolean loading = task == null && rerun.isEmpty();
+            Integer workers = null;
+            if (!loading && !jobs.getText().isBlank()) {
+                try {
+                    workers = Integer.valueOf(jobs.getText().strip());
+                } catch (NumberFormatException ignored) {
+                    // Report invalid text and out-of-range values the same way.
+                }
+                if (workers == null || workers < 1) {
+                    status.setText("Jobs must be a positive integer or blank for Auto");
+                    jobs.requestFocusInWindow();
+                    return;
+                }
+            }
             if (mode != Mode.AUTO_SYNC) {
                 WriteIntentReadAction.run(() -> FileDocumentManager.getInstance().saveAllDocuments());
                 if (task == null && rerun.isEmpty() && autoSync != null) autoSync.clearPending();
             }
-            int workers = (Integer) jobs.getValue();
+            Integer workerLimit = workers;
             boolean explain = PropertiesComponent.getInstance(project).getBoolean(EXPLAIN);
-            boolean loading = task == null && rerun.isEmpty();
             var alwaysRun = loading ? List.<String>of() : alwaysRunPaths(root);
             if (loading) sourceLayout = null;
             String target = test != null ? task + " · " + test.name()
@@ -384,7 +398,7 @@ public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
             setBusy(true);
             if (mode == Mode.DEBUG) {
                 status.setText("Debugging " + task);
-                debugTask(root, task, workers, explain, alwaysRun);
+                debugTask(root, task, workerLimit, explain, alwaysRun);
                 return;
             }
             status.setText(loading ? "Loading tasks…" : "Running " + target);
@@ -397,7 +411,7 @@ public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
                 @Override
                 public void run(@NotNull ProgressIndicator indicator) {
                     var session = new BuildSession(project, root, title, loading, TaskPanel.this);
-                    try (var build = BuildProcess.create(root, task, workers, explain, session, null, rerun, alwaysRun,
+                    try (var build = BuildProcess.create(root, task, workerLimit, explain, session, null, rerun, alwaysRun,
                             test == null ? null : test.id())) {
                         build.process.startNotify();
                         paths = build.await(() -> disposed || project.isDisposed());
@@ -445,7 +459,7 @@ public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
             }.queue();
         }
 
-        private void debugTask(Path root, String task, int workers, boolean explain, List<String> alwaysRun) {
+        private void debugTask(Path root, String task, Integer workers, boolean explain, List<String> alwaysRun) {
             var done = new CompletableFuture<String>();
             done.thenAccept(message -> ApplicationManager.getApplication().invokeLater(() -> {
                 if (!disposed) {

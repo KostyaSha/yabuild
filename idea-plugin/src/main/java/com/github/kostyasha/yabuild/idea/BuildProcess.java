@@ -40,7 +40,7 @@ final class BuildProcess implements AutoCloseable {
         this.loading = loading;
     }
 
-    static BuildProcess create(Path directory, String task, int jobs, boolean explain, BuildSession session, String vmOption,
+    static BuildProcess create(Path directory, String task, Integer jobs, boolean explain, BuildSession session, String vmOption,
                                List<String> rerun, List<String> alwaysRun, String testId)
             throws IOException, com.intellij.execution.ExecutionException {
         Path file = Files.createTempFile("yabuild-events-", ".jsonl");
@@ -49,7 +49,7 @@ final class BuildProcess implements AutoCloseable {
             var command = launcher(directory, vmOption)
                     .withParameters(loading ? "list" : "build", "-p", directory.toString(), "--events-file", file.toString());
             if (!loading) {
-                command.addParameters("-j", String.valueOf(jobs));
+                if (jobs != null) command.addParameters("-j", jobs.toString());
                 if (explain) command.addParameter("--explain");
                 var forced = new LinkedHashSet<>(alwaysRun);
                 forced.addAll(rerun);

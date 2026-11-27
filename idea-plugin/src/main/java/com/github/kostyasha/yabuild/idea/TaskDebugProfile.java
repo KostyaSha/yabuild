@@ -20,7 +20,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 
-record TaskDebugProfile(Path directory, String task, int jobs, boolean explain, List<String> alwaysRun,
+record TaskDebugProfile(Path directory, String task, Integer jobs, boolean explain, List<String> alwaysRun,
                         com.intellij.openapi.project.Project project,
                         BuildSession.TaskActions actions)
         implements ModuleRunProfile {

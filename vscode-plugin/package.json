@@ -80,7 +80,7 @@
       "properties": {
         "yabuild.autoSync": {"type": "boolean", "default": false, "scope": "window", "description": "Refresh tasks when Groovy or Kotlin build scripts in the selected project change."},
         "yabuild.explain": {"type": "boolean", "default": false, "scope": "window", "description": "Show why each task runs or is up to date in the build log."},
-        "yabuild.jobs": {"type": "integer", "minimum": 1, "default": 1, "scope": "resource", "description": "Maximum number of tasks to execute in parallel."}
+        "yabuild.jobs": {"type": ["integer", "null"], "minimum": 1, "default": null, "scope": "resource", "description": "Maximum number of tasks to execute in parallel. Null uses the processors available to YABuild."}
       }
     }
   }

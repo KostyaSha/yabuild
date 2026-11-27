@@ -155,7 +155,7 @@ function activate(context) {
             }
             const settings = workspace.getConfiguration('yabuild', root);
             await runCli({
-                root: root.fsPath, jar, task, jobs: settings.get('jobs', 1), explain: settings.get('explain', false),
+                root: root.fsPath, jar, task, jobs: settings.get('jobs'), explain: settings.get('explain', false),
                 signal: controller.signal, attach: debugging ? attach : undefined, rerun, alwaysRun: alwaysRunPaths(root),
                 onOutput: line => log.appendLine(line),
                 async onEvent(event) {

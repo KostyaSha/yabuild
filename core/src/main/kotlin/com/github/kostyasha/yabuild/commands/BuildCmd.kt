@@ -47,9 +47,9 @@ open class BuildCmd : Callable<Int> {
     @CommandLine.Option(
         names = ["-j", "--jobs"],
         paramLabel = "N",
-        description = ["Maximum parallel tasks (default: 1, sequential)"]
+        description = ["Maximum parallel tasks (default: available processors). Use 1 for sequential execution."]
     )
-    private var jobs = 1
+    private var jobs = Runtime.getRuntime().availableProcessors()
 
     @CommandLine.Option(names = ["--console"], description = ["Console output: \${COMPLETION-CANDIDATES} (default: auto)"])
     private var console = ConsoleMode.auto

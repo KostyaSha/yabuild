@@ -18,6 +18,19 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class BuildCmdTest {
     @Test
+    void jobsDefaultToAvailableProcessorsAndCanBeOverridden() {
+        var cli = CLI.getCommandLine();
+        var jobs = cli.getSubcommands().get("build").getCommandSpec().findOption("--jobs");
+
+        cli.parseArgs("build", "//:mytask");
+        assertThat(jobs.<Integer>getValue()).isEqualTo(Runtime.getRuntime().availableProcessors());
+
+        int override = Runtime.getRuntime().availableProcessors() + 1;
+        cli.parseArgs("build", "--jobs", Integer.toString(override), "//:mytask");
+        assertThat(jobs.<Integer>getValue()).isEqualTo(override);
+    }
+
+    @Test
     void successfulExitForUpToDateTask(@TestResources(subdir = "projects/include")
                                        @TempDir(factory = TempDirResourcesFactory.class) Path project) {
         String[] args = {"build", "-p", project.toString(), "//:mytask"};
