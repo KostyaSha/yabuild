@@ -39,11 +39,10 @@ YABuild is a proof-of-concept build tool for composing incremental task pipeline
 
 ## Quick start
 
-From the repository root with JDK 17 or later, package the CLI and run the sample.
+From the repository root with JDK 17 or later, run the sample with the project wrapper.
 
 ```sh
-./mvnw -DskipTests package
-java -jar extensions/target/extensions-1.0-SNAPSHOT-jar-with-dependencies.jar build -p extensions/src/test/resources/projects/arg_to_desktop/ //:task
+./yabuildw build -p extensions/src/test/resources/projects/arg_to_desktop/ //:task
 ```
 
 ## Documentation

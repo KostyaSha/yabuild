@@ -3,11 +3,9 @@
 Use JDK 17 or later and run these commands from the repository root.
 
 ```sh
-./mvnw -DskipTests package
-cli=extensions/target/extensions-1.0-SNAPSHOT-jar-with-dependencies.jar
 example=extensions/src/test/resources/projects/arg_to_desktop
-java -jar "$cli" list -p "$example"
-java -jar "$cli" build -p "$example" //:task
+./yabuildw list -p "$example"
+./yabuildw build -p "$example" //:task
 ```
 
 The example runs three tasks in dependency order. The first returns a string, the second receives it as an input and passes it on, and the third prints it.
@@ -28,7 +26,7 @@ another distribution to update the wrapper. For the local example below, first
 [build the distribution ZIP](#build-yabuild-with-yabuild).
 
 ```sh
-java -jar "$cli" wrapper --distribution "target/yabuild/dist/yabuild-$(cat VERSION)-bin.zip"
+./yabuildw wrapper --distribution "target/yabuild/dist/yabuild-$(cat VERSION)-bin.zip"
 ./yabuildw list
 ```
 
@@ -36,8 +34,9 @@ For a shared project, use a published HTTPS distribution and its SHA-256.
 Commit `yabuildw`, `yabuildw.cmd`, and both files under `yabuild/wrapper/`.
 
 ```sh
-java -jar "$cli" wrapper --distribution https://builds.example.org/yabuild-0.1.0-bin.zip \
-  --sha256 "$release_sha256"
+release_url=https://github.com/KostyaSha/yabuild/releases/download/v0.1.0/yabuild-0.1.0-bin.zip
+release_sha256=$(curl -fsSL "$release_url.sha256" | awk '{print $1}')
+./yabuildw wrapper --distribution "$release_url" --sha256 "$release_sha256"
 ```
 
 Use `-p` to generate the wrapper in another project. A local distribution
@@ -54,8 +53,8 @@ separated by `:` on Unix and `;` on Windows.
 Run `graph` with the full path of a task.
 
 ```sh
-java -jar "$cli" graph //:dist
-java -jar "$cli" graph -p "$example" //:task
+./yabuildw graph //:dist
+./yabuildw graph -p "$example" //:task
 ```
 
 The tree shows full task paths and marks dependencies used by multiple tasks in
@@ -74,11 +73,10 @@ configuration providers they use.
 
 ## Build YABuild with YABuild
 
-Package the launcher with Maven, then build the distribution.
+Build the distribution with the version pinned by the project wrapper.
 
 ```sh
-./mvnw -DskipTests package
-java -jar extensions/target/extensions-1.0-SNAPSHOT-jar-with-dependencies.jar build //:dist
+./yabuildw build //:dist
 ```
 
 YABuild reads the direct dependencies in `libs.versions.toml` and downloads
@@ -108,7 +106,7 @@ Keep the TOML catalog and POM versions in sync when changing build dependencies.
 Run the update task to resolve the current catalog and refresh both lock files.
 
 ```sh
-java -jar extensions/target/extensions-1.0-SNAPSHOT-jar-with-dependencies.jar build //:update-dependency-locks
+./yabuildw build //:update-dependency-locks
 ```
 
 Use `//:update-runtime-deps-lock` or `//:update-test-deps-lock` to refresh one file.
