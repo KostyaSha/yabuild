@@ -100,10 +100,21 @@ unzip "$archive"
 On Windows, use `yabuild\bin\yabuild.cmd`. Use `//:fatJar` to build the
 standalone JAR separately.
 
-Run `./yabuildw build //:clean` separately to clear the local `.yabuild`
-caches for the project and its modules, including compiled Kotlin scripts
-and incremental task state. The next build recreates the caches. The shared
-Maven and wrapper caches and the distributions in `target/` remain available.
+Use a separate invocation to clean project state.
+
+```sh
+./yabuildw build //core:clean
+./yabuildw build //:cleanAll
+```
+
+The `clean` project plugin registers `clean` in each module and `cleanAll`
+in the project root. Each `clean` clears its module's `.yabuild` directory.
+`//:clean` clears the root directory, which also contains compiled Kotlin
+scripts. The next build recreates the caches.
+
+Enable the plugin in another project's `yabuild_project.kts` by adding
+`apply(CleanProjectPlugin::class.java).named("clean")` to `services { … }`.
+Import `com.github.kostyasha.yabuild.plugins.clean.CleanProjectPlugin`.
 
 ### Refresh dependency locks
 
