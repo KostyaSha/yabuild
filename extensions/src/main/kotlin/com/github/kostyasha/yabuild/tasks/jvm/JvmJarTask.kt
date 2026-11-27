@@ -89,6 +89,15 @@ class JvmJarTask : JvmSourceTask() {
             return this
         }
 
+        override fun describeProduct(product: Product): String {
+            if (product.dst?.startsWith("resources[") == true) {
+                val path = File(checkNotNull(product.src))
+                val moduleRoot = owner.getModule().dir("").absoluteFile
+                return (path.relativeToOrNull(moduleRoot) ?: path).invariantSeparatorsPath
+            }
+            return super.describeProduct(product)
+        }
+
         // Keep task-specific provider classes out of the persisted input snapshot.
         private fun writeReplace(): Any = ProductsProvider(owner, products)
 

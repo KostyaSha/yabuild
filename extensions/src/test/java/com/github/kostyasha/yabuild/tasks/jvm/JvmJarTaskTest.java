@@ -71,6 +71,9 @@ class JvmJarTaskTest {
         }
         Files.delete(resource);
         assertThat(buildLibrary(project)).isEqualTo("SUCCESS");
+        assertThat(Files.readString(project.resolve("jar-events.jsonl")))
+                .contains("removed 'assets/extra.txt'")
+                .doesNotContain("removed 'resources[");
         try (var archive = new JarFile(jar.toFile())) {
             assertThat(archive.getJarEntry("extra.txt")).isNull();
         }
@@ -88,7 +91,7 @@ class JvmJarTaskTest {
 
     private static String buildLibrary(Path project) throws IOException {
         var events = project.resolve("jar-events.jsonl");
-        assertThat(CLI.getCommandLine().execute("build", "-p", project.toString(),
+        assertThat(CLI.getCommandLine().execute("build", "--explain", "-p", project.toString(),
                 "--events-file", events.toString(), "//:library")).isZero();
         var mapper = new ObjectMapper();
         for (String line : Files.readAllLines(events)) {

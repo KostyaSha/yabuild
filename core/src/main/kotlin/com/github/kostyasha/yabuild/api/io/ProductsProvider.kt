@@ -117,6 +117,9 @@ open class ProductsProvider private constructor(@Transient open val taskParent: 
         return products!!
     }
 
+    /** Returns the label shown in input change messages, including for removed products. */
+    open fun describeProduct(product: Product): String = checkNotNull(product.dst)
+
     @get:Throws(YABuildException::class)
     open val isEmpty: Boolean
         get() = get()!!.isEmpty()

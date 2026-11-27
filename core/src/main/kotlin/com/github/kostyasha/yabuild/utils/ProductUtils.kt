@@ -32,6 +32,13 @@ object ProductUtils {
         current: MutableList<Product>,
         previous: MutableList<Product>?,
         explain: Consumer<String>? = null
+    ): ChangeStatus = compareProducts(current, previous, explain) { checkNotNull(it.dst) }
+
+    fun compareProducts(
+        current: MutableList<Product>,
+        previous: MutableList<Product>?,
+        explain: Consumer<String>?,
+        describe: (Product) -> String
     ): ChangeStatus {
         if (previous == null) return ChangeStatus.NEW
 
@@ -46,7 +53,7 @@ object ProductUtils {
             verifyMetaCollision(newProducts)
             if (oldProducts == null) {
                 status = ChangeStatus.CHANGED
-                if (explain != null) explain.accept("added '" + destination + "'")
+                if (explain != null) explain.accept("added '${describe(newProducts.first())}'")
                 continue
             }
 
@@ -56,21 +63,22 @@ object ProductUtils {
             if (product.isChanged(old)) {
                 status = ChangeStatus.CHANGED
                 if (explain != null) {
+                    val label = describe(product)
                     if (product.digest == null || old.digest == null) {
-                        explain.accept("missing fingerprint for '" + destination + "'")
+                        explain.accept("missing fingerprint for '$label'")
                     } else if (!product.digest.contentEquals(old.digest)) {
-                        explain.accept("contents changed for '" + destination + "'")
+                        explain.accept("contents changed for '$label'")
                     }
                     if (product.getMeta() != old.getMeta()) {
-                        explain.accept("metadata changed for '" + destination + "'")
+                        explain.accept("metadata changed for '$label'")
                     }
                 }
             }
         }
 
-        for (removed in oldMap.keys) {
+        for (removed in oldMap.values) {
             status = ChangeStatus.CHANGED
-            if (explain != null) explain.accept("removed '" + removed + "'")
+            if (explain != null) explain.accept("removed '${describe(removed.first())}'")
         }
         return status
     }

@@ -30,7 +30,7 @@ open class ProductsProviderFieldChange : FieldChange {
             if (oldValue == null) {
                 return ChangeStatus.NEW
             } else if (oldValue is ProductsProvider) {
-                return ProductUtils.compareProducts(newValue.get(), oldValue.get(), explain)
+                return ProductUtils.compareProducts(newValue.get(), oldValue.get(), explain, newValue::describeProduct)
             } else {
                 throw IllegalArgumentException("Unknown old value " + oldValue + " for " + fieldName)
             }
