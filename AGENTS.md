@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-YABuild is a proof-of-concept build tool with a Kotlin core targeting Java 17 and Groovy and Kotlin configuration DSLs. It models projects, modules, tasks, task dependencies, and incremental inputs/outputs. The repository is a Maven multi-module project.
+YABuild is a proof-of-concept build tool with a Kotlin core targeting Java 17 and Groovy and Kotlin configuration DSLs. It models projects, modules, tasks, task dependencies, and incremental inputs/outputs. The repository builds itself through the YABuild wrapper.
 
 ## Repository Layout
 
@@ -14,12 +14,10 @@ YABuild is a proof-of-concept build tool with a Kotlin core targeting Java 17 an
 
 ## Build And Test Commands
 
-- Compile and run tests: `./mvnw test`
-- Package runnable artifacts: `./mvnw package`
-- Run the sample build from the README after packaging:
-  `java -jar extensions/target/extensions-1.0-SNAPSHOT-jar-with-dependencies.jar build -p extensions/src/test/resources/projects/arg_to_desktop/ //:task`
-
-Use the Maven wrapper instead of a system Maven install.
+- Compile and run tests with `./yabuildw build //:test`.
+- Package runnable artifacts with `./yabuildw build //:dist`.
+- Run the sample from the README with
+  `./yabuildw build -p extensions/src/test/resources/projects/arg_to_desktop/ //:task`.
 
 ## Coding Guidelines
 
@@ -35,7 +33,7 @@ Use the Maven wrapper instead of a system Maven install.
 - Add or update JUnit 5 tests close to the behavior being changed.
 - For DSL or project-loading changes, add fixtures under the relevant `src/test/resources/projects` directory.
 - For task graph behavior, check existing graph and build-order assertions before introducing new helpers.
-- When behavior touches packaging or CLI execution, run `./mvnw package` if time allows.
+- When behavior touches packaging or CLI execution, run `./yabuildw build //:dist` if time allows.
 
 ## Generated And Local Files
 

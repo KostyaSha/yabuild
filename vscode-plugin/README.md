@@ -17,7 +17,7 @@ The extension bundles the CLI. It uses Java from `JAVA_HOME` or the extension ho
 From the repository root, run:
 
 ```sh
-./mvnw package
+./yabuildw build //:cli
 cd vscode-plugin
 npm test
 npm run package

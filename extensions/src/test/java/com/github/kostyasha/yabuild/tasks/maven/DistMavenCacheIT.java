@@ -1,8 +1,9 @@
 package com.github.kostyasha.yabuild.tasks.maven;
 
+import com.github.kostyasha.yabuild.commands.CLI;
 import org.apache.commons.codec.digest.DigestUtils;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.api.io.CleanupMode;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -28,23 +29,23 @@ import java.util.zip.ZipFile;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.fail;
 
-// A distribution build runs the module tests itself. Only the Maven integration profile enables this test.
-@EnabledIfSystemProperty(named = "yabuild.distCacheIT", matches = "true")
+// A distribution build runs the module tests itself. Enable this test only for a dedicated invocation.
+@EnabledIfEnvironmentVariable(named = "YABUILD_DIST_CACHE_IT", matches = "1")
 class DistMavenCacheIT {
-    private static final List<String> MODULES = List.of("core", "groovy-dsl", "kotlin-dsl", "test-runner", "tests", "extensions");
+    private static final List<String> MODULES =
+            List.of("core", "groovy-dsl", "kotlin-dsl", "test-runner", "tests", "extensions", "idea-plugin");
 
     @Test
     void buildsTwoDistributionsWithOneRoundOfMavenDownloads(
             @TempDir(cleanup = CleanupMode.ON_SUCCESS) Path work) throws Exception {
-        Path source = Path.of(System.getProperty("yabuild.distCacheIT.repository")).toRealPath();
-        Path launcher = Path.of(System.getProperty("yabuild.distCacheIT.launcher")).toRealPath();
+        Path source = Path.of("..").toRealPath();
         Path cold = copySources(source, work.resolve("cold"));
         Path warm = copySources(source, work.resolve("warm"));
         Path home = Files.createDirectory(work.resolve("home"));
         Path cache = home.resolve(".yabuild/cache/maven/maven-central");
 
         assertThat(cache).doesNotExist();
-        List<String> coldLog = buildDist(cold, launcher, home, work.resolve("cold.log"), List.of());
+        List<String> coldLog = buildDist(cold, home, work.resolve("cold.log"), List.of());
         Map<Path, CachedJar> downloaded = cachedJars(cache);
         assertThat(downloaded).isNotEmpty();
         assertThat(centralRequests(coldLog)).isEqualTo(downloaded.size());
@@ -59,7 +60,7 @@ class DistMavenCacheIT {
             var proxyOptions = List.of("-Dhttps.proxyHost=127.0.0.1", "-Dhttps.proxyPort=" + proxy.getLocalPort());
             List<String> warmLog;
             try {
-                warmLog = buildDist(warm, launcher, home, work.resolve("warm.log"), proxyOptions);
+                warmLog = buildDist(warm, home, work.resolve("warm.log"), proxyOptions);
             } finally {
                 proxy.close();
             }
@@ -107,15 +108,18 @@ class DistMavenCacheIT {
         });
     }
 
-    private static List<String> buildDist(Path project, Path launcher, Path home, Path log, List<String> options)
+    private static List<String> buildDist(Path project, Path home, Path log, List<String> options)
             throws Exception {
         String executable = java.io.File.separatorChar == '\\' ? "java.exe" : "java";
         var command = new ArrayList<>(List.of(Path.of(System.getProperty("java.home"), "bin", executable).toString(),
                 "-Duser.home=" + home, "-Djdk.httpclient.HttpClient.log=requests"));
         command.addAll(options);
-        command.addAll(List.of("-jar", launcher.toString(), "build", "--console", "plain", "//:dist"));
-        Process process = new ProcessBuilder(command).directory(project.toFile()).redirectErrorStream(true)
-                .redirectOutput(log.toFile()).start();
+        command.addAll(List.of("-cp", System.getProperty("java.class.path"), CLI.class.getName(),
+                "build", "--console", "plain", "//:dist"));
+        var builder = new ProcessBuilder(command).directory(project.toFile()).redirectErrorStream(true)
+                .redirectOutput(log.toFile());
+        builder.environment().remove("YABUILD_DIST_CACHE_IT");
+        Process process = builder.start();
         try {
             if (!process.waitFor(5, TimeUnit.MINUTES)) {
                 fail("//:dist timed out. See " + log);

@@ -64,6 +64,11 @@ tasks {
 
 Run the pipeline with `build //app:build`. When both DSL modules are installed, each included module can use its own configuration language.
 
+YABuild uses this layout for the IntelliJ plugin. The root includes
+`idea-plugin`, its tasks live in `idea-plugin/yabuild_module.kts`, and
+`./yabuildw build //idea-plugin:dist` selects its package task from the root.
+Set the SDK path as shown in the [IDEA build instructions](intellij.md#build-the-zip).
+
 ## Module source scopes
 
 Declare source and resource directories once in `yabuild_module.kts`.

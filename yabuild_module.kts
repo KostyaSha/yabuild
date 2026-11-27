@@ -53,6 +53,10 @@ tasks {
         jarName = "yabuild.jar"
         mainClass = "com.github.kostyasha.yabuild.commands.CLI"
     }
+    sync("cli") {
+        from = listOf(task("fatJar"))
+        to = dir("target/yabuild/cli")
+    }
     binaryDistribution("binZip") {
         depends(runtime)
         libraries = runtime.map { task(it) }

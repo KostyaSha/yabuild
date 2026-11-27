@@ -47,14 +47,13 @@ configured in IDEA.
 
 ## Build the ZIP
 
-Run the Maven wrapper from the repository root. Set `idea.home` to the IDEA installation containing `lib/`, and `idea.javac` to a compiler that can read its platform classes. For example, on macOS:
+Run the YABuild wrapper from the repository root. Set `IDEA_HOME` to the IDEA installation containing `lib/`. The build uses the installation's bundled compiler when available. Set `IDEA_JAVA_HOME` to use another JDK that can read the platform classes.
 
 ```sh
-idea_sdk="$HOME/Applications/IntelliJ IDEA.app/Contents"
-./mvnw "-Didea.home=$idea_sdk" "-Didea.javac=$idea_sdk/jbr/Contents/Home/bin/javac" package
+IDEA_HOME="$HOME/Applications/IntelliJ IDEA.app/Contents" ./yabuildw build //idea-plugin:dist
 ```
 
-The archive is `idea-plugin/target/yabuild-idea-1.0-SNAPSHOT-plugin.zip`. Ordinary Maven builds of the engine do not require an installed IDE.
+The archive is `idea-plugin/target/plugin/yabuild-idea-plugin.zip`.
 
 ## CLI event protocol, version 1
 
