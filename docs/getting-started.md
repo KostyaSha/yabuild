@@ -100,6 +100,11 @@ unzip "$archive"
 On Windows, use `yabuild\bin\yabuild.cmd`. Use `//:fatJar` to build the
 standalone JAR separately.
 
+Run `./yabuildw build //:clean` separately to clear the local `.yabuild`
+caches for the project and its modules, including compiled Kotlin scripts
+and incremental task state. The next build recreates the caches. The shared
+Maven and wrapper caches and the distributions in `target/` remain available.
+
 ### Refresh dependency locks
 
 Keep the TOML catalog and POM versions in sync when changing build dependencies.

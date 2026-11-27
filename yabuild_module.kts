@@ -1,16 +1,54 @@
 import com.github.kostyasha.yabuild.dsl.DependencyCatalog
 import com.github.kostyasha.yabuild.tasks.maven.MavenResolution
 import com.github.kostyasha.yabuild.tasks.maven.mavenRepo
+import com.github.kostyasha.yabuild.api.AbstractTask
+import com.github.kostyasha.yabuild.api.Project
+import com.github.kostyasha.yabuild.api.TaskResult
+import com.github.kostyasha.yabuild.api.TaskState
 import com.github.kostyasha.yabuild.api.io.Product
+import com.github.kostyasha.yabuild.dsl.Task
 import com.github.kostyasha.yabuild.tasks.EmptyTask
 import com.github.kostyasha.yabuild.tasks.jvm.binaryDistribution
 import com.github.kostyasha.yabuild.tasks.jvm.fatJar
 import com.github.kostyasha.yabuild.tasks.zip
 import com.github.kostyasha.yabuild.tasks.java.sync
+import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
+import org.apache.commons.io.FileUtils
+
+@Task(version = 1)
+class CleanProjectCaches : AbstractTask() {
+    override val isAlwaysRun get() = true
+
+    // Cleaning includes this task's directory, so run without opening or creating a task state.
+    override fun getPreviousState(): TaskState? = null
+    override fun deleteState() = Unit
+    override fun saveState() = Unit
+
+    override fun run() {
+        doBuild()
+        setResult(TaskResult.SUCCESS)
+    }
+
+    override fun doBuild() {
+        val project = getModule().project
+        val root = project.projectDir.toPath().toRealPath()
+        val directories = project.moduleRegistry.allModules.values
+            .mapNotNull { it.moduleDir?.toPath()?.toRealPath() }
+            .plus(root).distinct().filter { it.startsWith(root) }.sorted()
+        for (directory in directories) {
+            val cache = directory.resolve(Project.MODULE_TMPDIR)
+            if (!Files.exists(cache, NOFOLLOW_LINKS)) continue
+            FileUtils.forceDelete(cache.toFile())
+            logln("Cleared ", root.relativize(cache).toString())
+        }
+    }
+}
 
 val libs = plugins.named("libs", DependencyCatalog::class.java)
 
 tasks {
+    register("clean", CleanProjectCaches::class)
     val runtimeDependencies = listOf("extensions", "core", "groovy", "kotlin").flatMap { libs.bundle(it) }
     val dependencySets = mapOf(
         "runtime" to runtimeDependencies,
