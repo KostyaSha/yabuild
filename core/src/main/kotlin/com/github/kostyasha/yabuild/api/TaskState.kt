@@ -43,22 +43,23 @@ open class TaskState : Serializable {
         get() = getOutputChangeStatus(null)
 
     open fun getOutputChangeStatus(explain: Consumer<String>?): ChangeStatus {
-        if (output is MutableCollection<*>) {
-            for (o in output as Collection<*>) {
-                if (o is Product) {
-                    if (!o.srcFile.exists()) {
-                        // fast check
-                        if (explain != null) explain.accept("Output '" + o.dst + "' is missing.")
-                        return ChangeStatus.CHANGED
-                    }
-                    if (o.isChanged) {
-                        if (explain != null) explain.accept("Output '" + o.dst + "' differs from the saved fingerprint.")
-                        return ChangeStatus.CHANGED
-                    }
-                }
+        val saved = output
+        val products = when (saved) {
+            is Product -> listOf(saved)
+            is Collection<*> -> saved.filterIsInstance<Product>()
+            else -> emptyList()
+        }
+        for (product in products) {
+            if (!product.srcFile.exists()) {
+                explain?.accept("Output '${product.dst}' is missing.")
+                return ChangeStatus.CHANGED
+            }
+            // Some tasks publish a single product without saving a content fingerprint.
+            if ((saved is Collection<*> || product.digest != null) && product.isChanged) {
+                explain?.accept("Output '${product.dst}' differs from the saved fingerprint.")
+                return ChangeStatus.CHANGED
             }
         }
-        // TODO review logic
         return ChangeStatus.UPTODATE
     }
 

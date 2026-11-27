@@ -3,6 +3,8 @@ package com.github.kostyasha.yabuild.tasks.jvm
 import com.github.kostyasha.yabuild.api.Input
 import com.github.kostyasha.yabuild.api.Output
 import com.github.kostyasha.yabuild.api.io.Product
+import com.github.kostyasha.yabuild.api.io.ProductsProvider
+import com.github.kostyasha.yabuild.api.module.SourceScope
 import com.github.kostyasha.yabuild.dsl.Task
 import com.github.kostyasha.yabuild.exceptions.YABuildException
 import com.github.kostyasha.yabuild.tasks.java.JarTask
@@ -25,7 +27,8 @@ class JvmJarTask : JvmSourceTask() {
     @Output
     lateinit var jar: Product
 
-    override val isAlwaysRun: Boolean get() = true
+    @Input
+    private val jarInputs = JarInputs(this)
 
     override fun doBuild() {
         try {
@@ -39,16 +42,56 @@ class JvmJarTask : JvmSourceTask() {
         val module = getModule()
         val moduleName = module.getName()?.takeIf { it.isNotBlank() } ?: "main"
         val base = module.dir("").absoluteFile
-        val classes = dir("classes").absoluteFile.apply { mkdirs() }
+        val classes = dir("classes").absoluteFile
+        if (!classes.deleteRecursively() || !classes.mkdirs()) throw IOException("Could not recreate $classes")
         val scope = sourceScope?.let(module::sourceScope)
         compileSources(base, classes, scope, requireSources = true)
 
-        (resources ?: scope?.resources.orEmpty()).map { base.resolve(it) }.filter { it.isDirectory }
-            .forEach { it.copyRecursively(classes, overwrite = true) }
+        resourceDirectories(base, scope).forEach { it.copyRecursively(classes, overwrite = true) }
         val output = file(jarName ?: "$moduleName.jar").absoluteFile
         val entries = classes.walkTopDown().filter { it.isFile }.sortedBy { it.path }
             .map { Product.newProduct(it, it.relativeTo(classes).invariantSeparatorsPath) }.toList()
         jar = writeJvmJar(entries, output, file("default-manifest.mf"))
+    }
+
+    private fun resourceDirectories(base: File, scope: SourceScope?): List<File> =
+        (resources ?: scope?.resources.orEmpty()).map(base::resolve).filter(File::isDirectory)
+
+    // The executor builds providers after the dependency tasks have published their outputs.
+    private class JarInputs(@Transient private val owner: JvmJarTask) : ProductsProvider(owner, mutableListOf()) {
+        override fun build(): ProductsProvider {
+            val module = owner.getModule()
+            val base = module.dir("").absoluteFile
+            val scope = owner.sourceScope?.let(module::sourceScope)
+            val kotlin = owner.kotlinSources(base, scope)
+            val fingerprints = HashMap<File, Product>()
+
+            products = buildList {
+                fun record(kind: String, file: File) {
+                    val path = file.absoluteFile.normalize()
+                    val fingerprint = fingerprints.getOrPut(path) { Product.newProduct(path).fingerprint() }
+                    add(Product.newProduct(path, "$kind/${path.invariantSeparatorsPath}").setDigest(fingerprint.digest))
+                }
+
+                fun recordPaths(kind: String, paths: List<File>) {
+                    // Directory overlays and classpath lookup use the configured order.
+                    paths.forEachIndexed { index, path ->
+                        path.walkTopDown().filter(File::isFile).forEach { record("$kind[$index]", it) }
+                    }
+                }
+
+                owner.javaSources(base, scope).forEach { record("java", File(it)) }
+                kotlin.forEach { record("kotlin", File(it)) }
+                recordPaths("resources", owner.resourceDirectories(base, scope))
+                recordPaths("classpath", owner.libraries(base))
+                if (kotlin.isNotEmpty()) recordPaths("kotlinCompilerClasspath", owner.compilerLibraries(base))
+            }.toMutableList()
+            return this
+        }
+
+        companion object {
+            private const val serialVersionUID = 1L
+        }
     }
 }
 

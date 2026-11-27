@@ -52,7 +52,7 @@ abstract class JvmSourceTask : AbstractTask() {
         base: File, classes: File, scope: SourceScope?, requireSources: Boolean, main: JvmSourceTask? = null
     ) {
         val javaSources = javaSources(base, scope)
-        val kotlinSources = sourceFiles(base, sourceRoots(scope?.kotlin.orEmpty()), "kt")
+        val kotlinSources = kotlinSources(base, scope)
         if (javaSources.isEmpty() && kotlinSources.isEmpty()) {
             if (requireSources) throw YABuildException("No Java or Kotlin sources found in ${sourceRoots(scope?.sources.orEmpty())}")
             return
@@ -76,7 +76,7 @@ abstract class JvmSourceTask : AbstractTask() {
         }
     }
 
-    private fun compilerLibraries(base: File): List<File> =
+    protected fun compilerLibraries(base: File): List<File> =
         getModule().jarProducts(kotlinCompilerJars) + kotlinCompilerClasspath.map { base.resolve(it) } +
             kotlinCompilerClasspathFile?.let { getModule().jarClasspath(it) }.orEmpty()
 
@@ -86,6 +86,9 @@ abstract class JvmSourceTask : AbstractTask() {
 
     internal fun javaSources(base: File, scope: SourceScope?): List<String> =
         sourceFiles(base, sourceRoots(scope?.java.orEmpty()), "java")
+
+    protected fun kotlinSources(base: File, scope: SourceScope?): List<String> =
+        sourceFiles(base, sourceRoots(scope?.kotlin.orEmpty()), "kt")
 
     private fun sourceRoots(default: List<String>): List<String> =
         if (this::sources.isInitialized) sources else default
