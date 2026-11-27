@@ -131,8 +131,9 @@ function activate(context) {
                     throw new Error('The Java debugger could not attach.');
                 }
             }
+            const settings = workspace.getConfiguration('yabuild', root);
             await runCli({
-                root: root.fsPath, jar, task, jobs: workspace.getConfiguration('yabuild', root).get('jobs', 1),
+                root: root.fsPath, jar, task, jobs: settings.get('jobs', 1), explain: settings.get('explain', false),
                 signal: controller.signal, attach: debugging ? attach : undefined, rerun,
                 onOutput: line => log.appendLine(line),
                 async onEvent(event) {
@@ -232,6 +233,11 @@ function activate(context) {
     }
     register('enableAutoSync', () => setAutoSync(true));
     register('disableAutoSync', () => setAutoSync(false));
+    function setExplain(enabled) {
+        return workspace.getConfiguration('yabuild').update('explain', enabled, vscode.ConfigurationTarget.Workspace);
+    }
+    register('enableExplain', () => setExplain(true));
+    register('disableExplain', () => setExplain(false));
     register('sync', sync);
     register('chooseFolder', async () => {
         const [root] = await window.showOpenDialog({

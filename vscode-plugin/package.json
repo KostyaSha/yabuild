@@ -12,7 +12,7 @@
   "extensionKind": ["workspace"],
   "main": "./src/extension.js",
   "capabilities": {"untrustedWorkspaces": {"supported": false}, "virtualWorkspaces": false},
-  "files": ["src", "target/cli/yabuild.jar", "LICENSE"],
+  "files": ["src", "media/explain-active.svg", "target/cli/yabuild.jar", "LICENSE"],
   "scripts": {
     "test": "node --test test/*.test.js",
     "vscode:prepublish": "node scripts/stage.js",
@@ -32,6 +32,8 @@
       {"command": "yabuild.sync", "category": "YABuild", "title": "Sync Tasks", "icon": "$(sync)", "enablement": "!yabuild.busy"},
       {"command": "yabuild.enableAutoSync", "category": "YABuild", "title": "Enable Auto Sync", "icon": "$(circle-slash)", "enablement": "workspaceFolderCount > 0"},
       {"command": "yabuild.disableAutoSync", "category": "YABuild", "title": "Disable Auto Sync", "icon": "$(check)"},
+      {"command": "yabuild.enableExplain", "category": "YABuild", "title": "Enable Explain", "icon": "$(question)", "enablement": "workspaceFolderCount > 0"},
+      {"command": "yabuild.disableExplain", "category": "YABuild", "title": "Disable Explain", "icon": "media/explain-active.svg", "enablement": "workspaceFolderCount > 0"},
       {"command": "yabuild.chooseFolder", "category": "YABuild", "title": "Choose Project Folder…", "icon": "$(folder-opened)", "enablement": "!yabuild.busy"},
       {"command": "yabuild.run", "category": "YABuild", "title": "Run Task", "icon": "$(play)", "enablement": "!yabuild.busy"},
       {"command": "yabuild.forceRerun", "category": "YABuild", "title": "Force Rerun Task", "icon": "$(debug-restart)", "enablement": "!yabuild.busy"},
@@ -44,14 +46,18 @@
         {"command": "yabuild.goToDeclaration", "when": "false"},
         {"command": "yabuild.forceRerun", "when": "false"},
         {"command": "yabuild.enableAutoSync", "when": "!config.yabuild.autoSync"},
-        {"command": "yabuild.disableAutoSync", "when": "config.yabuild.autoSync"}
+        {"command": "yabuild.disableAutoSync", "when": "config.yabuild.autoSync"},
+        {"command": "yabuild.enableExplain", "when": "!config.yabuild.explain"},
+        {"command": "yabuild.disableExplain", "when": "config.yabuild.explain"}
       ],
       "view/title": [
         {"command": "yabuild.sync", "when": "view == yabuild.tasks", "group": "navigation@1"},
         {"command": "yabuild.enableAutoSync", "when": "view == yabuild.tasks && !config.yabuild.autoSync", "group": "navigation@2"},
         {"command": "yabuild.disableAutoSync", "when": "view == yabuild.tasks && config.yabuild.autoSync", "group": "navigation@2"},
-        {"command": "yabuild.chooseFolder", "when": "view == yabuild.tasks", "group": "navigation@3"},
-        {"command": "yabuild.stop", "when": "view == yabuild.tasks && yabuild.busy", "group": "navigation@4"}
+        {"command": "yabuild.enableExplain", "when": "view == yabuild.tasks && !config.yabuild.explain", "group": "navigation@3"},
+        {"command": "yabuild.disableExplain", "when": "view == yabuild.tasks && config.yabuild.explain", "group": "navigation@3"},
+        {"command": "yabuild.chooseFolder", "when": "view == yabuild.tasks", "group": "navigation@4"},
+        {"command": "yabuild.stop", "when": "view == yabuild.tasks && yabuild.busy", "group": "navigation@5"}
       ],
       "view/item/context": [
         {"command": "yabuild.goToDeclaration", "when": "view == yabuild.build && viewItem == resultWithSource", "group": "navigation"},
@@ -69,6 +75,7 @@
       "title": "YABuild",
       "properties": {
         "yabuild.autoSync": {"type": "boolean", "default": false, "scope": "window", "description": "Refresh tasks when Groovy or Kotlin build scripts in the selected project change."},
+        "yabuild.explain": {"type": "boolean", "default": false, "scope": "window", "description": "Show why each task runs or is up to date in the build log."},
         "yabuild.jobs": {"type": "integer", "minimum": 1, "default": 1, "scope": "resource", "description": "Maximum number of tasks to execute in parallel."}
       }
     }
