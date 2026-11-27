@@ -46,6 +46,7 @@ class TomlCatalogTest {
                 project.loadProject();
                 assertDownload(project, "//groovy:deps", repo, TaskResult.SUCCESS, "one-1.0.jar", "two-1.0.jar");
                 assertDownload(project, "//kotlin:deps", repo, TaskResult.SUCCESS, "three-1.0.jar");
+                assertDownload(project, "//groovy:depsFromTask", repo, TaskResult.SUCCESS, "three-1.0.jar");
             }
             assertThat(requests.get()).isEqualTo(3);
             try (var project = new Project(directory.toFile())) {

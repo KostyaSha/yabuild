@@ -3,11 +3,9 @@ package com.github.kostyasha.yabuild.tasks.jvm
 import com.github.kostyasha.yabuild.api.TaskInstance
 import com.github.kostyasha.yabuild.dsl.TaskSpec
 import com.github.kostyasha.yabuild.dsl.kts.TasksDsl
+import com.github.kostyasha.yabuild.tasks.input
 import com.github.kostyasha.yabuild.tasks.java.JarTask
 import com.github.kostyasha.yabuild.tasks.java.JarTaskSpec
-import kotlin.properties.ReadWriteProperty
-import kotlin.reflect.KMutableProperty1
-import kotlin.reflect.KProperty
 
 fun TasksDsl.jvmJar(name: String, configure: JvmJarSpec.() -> Unit): TaskInstance =
     register(name, JvmJarTask::class, JvmJarSpec::class, configure)
@@ -63,15 +61,3 @@ class FatJarSpec(task: TaskInstance) : TaskSpec(task) {
     var manifestAttributes by input(FatJarTask::manifestAttributes, emptyMap())
     var classpathFile by input(FatJarTask::classpathFile, null)
 }
-
-internal fun <V> input(field: KMutableProperty1<*, V>, default: V): ReadWriteProperty<TaskSpec, V> =
-    object : ReadWriteProperty<TaskSpec, V> {
-        @Suppress("UNCHECKED_CAST")
-        override fun getValue(thisRef: TaskSpec, property: KProperty<*>): V =
-            thisRef.getOtherProperties()[field.name] as V? ?: default
-
-        override fun setValue(thisRef: TaskSpec, property: KProperty<*>, value: V) {
-            if (value == null) thisRef.getOtherProperties().remove(field.name)
-            else thisRef.propertyMissing(field.name, value)
-        }
-    }

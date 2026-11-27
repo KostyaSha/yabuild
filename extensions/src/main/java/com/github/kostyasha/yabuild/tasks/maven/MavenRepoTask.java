@@ -25,7 +25,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 
-@Task(sharedTypes = {MavenRepo.class, MavenResolution.class})
+@Task(value = MavenRepoSpec.class, sharedTypes = {MavenRepo.class, MavenResolution.class})
 public class MavenRepoTask extends AbstractTask {
     @Input(required = false)
     public MavenRepo mavenRepo = MavenRepo.MAVEN_CENTRAL;

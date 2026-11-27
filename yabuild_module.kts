@@ -1,6 +1,6 @@
 import com.github.kostyasha.yabuild.dsl.DependencyCatalog
-import com.github.kostyasha.yabuild.tasks.maven.MavenRepoTask
 import com.github.kostyasha.yabuild.tasks.maven.MavenResolution
+import com.github.kostyasha.yabuild.tasks.maven.mavenRepo
 import com.github.kostyasha.yabuild.api.io.Product
 import com.github.kostyasha.yabuild.tasks.EmptyTask
 import com.github.kostyasha.yabuild.tasks.jvm.fatJar
@@ -16,16 +16,16 @@ tasks {
         "test" to (runtimeDependencies + libs.bundle("test"))
     )
     for ((name, coordinates) in dependencySets) {
-        val lockFile = "$name-deps.lock"
-        register("$name-deps", MavenRepoTask::class) {
-            MavenRepoTask::artifacts setTo coordinates
-            MavenRepoTask::resolution setTo MavenResolution.LOCKED
-            MavenRepoTask::lockFile setTo lockFile
+        val lockPath = "$name-deps.lock"
+        mavenRepo("$name-deps") {
+            artifacts = coordinates
+            resolution = MavenResolution.LOCKED
+            lockFile = lockPath
         }
-        register("update-$name-deps-lock", MavenRepoTask::class) {
-            MavenRepoTask::artifacts setTo coordinates
-            MavenRepoTask::resolution setTo MavenResolution.TRANSITIVE
-            MavenRepoTask::lockFile setTo lockFile
+        mavenRepo("update-$name-deps-lock") {
+            artifacts = coordinates
+            resolution = MavenResolution.TRANSITIVE
+            lockFile = lockPath
         }
     }
     register("update-dependency-locks", EmptyTask::class) {

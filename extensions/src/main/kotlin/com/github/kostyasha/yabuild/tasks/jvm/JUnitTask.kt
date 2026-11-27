@@ -10,6 +10,7 @@ import com.github.kostyasha.yabuild.dsl.Task
 import com.github.kostyasha.yabuild.dsl.kts.TasksDsl
 import com.github.kostyasha.yabuild.exceptions.YABuildException
 import com.github.kostyasha.yabuild.logging.BuildEvent
+import com.github.kostyasha.yabuild.tasks.input
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files

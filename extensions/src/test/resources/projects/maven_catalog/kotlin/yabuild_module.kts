@@ -1,9 +1,9 @@
 import com.github.kostyasha.yabuild.dsl.DependencyCatalog
-import com.github.kostyasha.yabuild.tasks.maven.MavenRepoTask
+import com.github.kostyasha.yabuild.tasks.maven.mavenRepo
 
 val libs = plugins.named("libs", DependencyCatalog::class.java)
 tasks {
-    register("deps", MavenRepoTask::class) {
-        MavenRepoTask::artifacts setTo listOf(libs.library("fixture-three"))
+    mavenRepo("deps") {
+        artifacts = listOf(libs.library("fixture-three"))
     }
 }

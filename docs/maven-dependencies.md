@@ -75,15 +75,15 @@ Use the typed catalog in `yabuild_module.kts`.
 
 ```kotlin
 import com.github.kostyasha.yabuild.dsl.DependencyCatalog
-import com.github.kostyasha.yabuild.tasks.maven.MavenRepoTask
 import com.github.kostyasha.yabuild.tasks.maven.MavenResolution
+import com.github.kostyasha.yabuild.tasks.maven.mavenRepo
 
 val libs = plugins.named("libs", DependencyCatalog::class.java)
 tasks {
-    register("deps", MavenRepoTask::class) {
-        MavenRepoTask::artifacts setTo (libs.bundle("json") + libs.library("commons-io"))
-        MavenRepoTask::resolution setTo MavenResolution.TRANSITIVE
-        MavenRepoTask::lockFile setTo "dependencies.lock"
+    mavenRepo("deps") {
+        artifacts = libs.bundle("json") + libs.library("commons-io")
+        resolution = MavenResolution.TRANSITIVE
+        lockFile = "dependencies.lock"
     }
 }
 ```

@@ -13,6 +13,7 @@ import com.github.kostyasha.yabuild.api.module.SourceScope
 import com.github.kostyasha.yabuild.api.module.SourceScopeKind
 import com.github.kostyasha.yabuild.dsl.Task
 import com.github.kostyasha.yabuild.dsl.TaskSpec
+import com.github.kostyasha.yabuild.tasks.input
 import java.io.File
 
 private val conventionalMain = SourceScope(
