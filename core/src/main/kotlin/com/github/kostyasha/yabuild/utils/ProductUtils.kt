@@ -76,7 +76,7 @@ object ProductUtils {
     }
 
     private fun byDestination(products: MutableList<Product>): MutableMap<String, HashSet<Product>> {
-        val result: MutableMap<String, HashSet<Product>> = HashMap()
+        val result = linkedMapOf<String, HashSet<Product>>()
         for (product in products) {
             result.computeIfAbsent(product.dst!!) { key: String? -> HashSet<Product>() }.add(product)
         }

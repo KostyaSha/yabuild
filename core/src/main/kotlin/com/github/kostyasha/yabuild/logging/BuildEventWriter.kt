@@ -28,6 +28,7 @@ internal class BuildEventWriter(private val writer: Writer, private val addition
     }
 
     override fun reportsTests() = true
+    override fun reportsInputs() = true
 
     @Synchronized
     override fun emit(event: BuildEvent) {
@@ -37,7 +38,10 @@ internal class BuildEventWriter(private val writer: Writer, private val addition
 
     private fun record(event: BuildEvent) = when (event) {
         is BuildEvent.Progress -> mapOf("type" to "progress", "task" to event.task, "detail" to event.detail)
-        is BuildEvent.InputPrepared -> mapOf("type" to "inputPrepared", "task" to event.task, "field" to event.field)
+        is BuildEvent.InputPrepared -> mapOf(
+            "type" to "inputPrepared", "task" to event.task, "field" to event.field,
+            "status" to event.status?.name, "reason" to event.reason, "text" to event.text
+        ).filterValues { it != null }
         is BuildEvent.Message -> buildMap<String, Any?> {
             put("type", "message")
             put("task", event.task)

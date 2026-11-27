@@ -213,8 +213,11 @@ final class BuildSession {
             }
             case "progress" -> view.onEvent(root.getId(), ProgressBuildEvent.builder(task(path).getId(), path)
                     .withParentId(root.getId()).withHint(record.get("detail").getAsString()).build());
-            case "inputPrepared" -> task(path).output("Prepared input '" + record.get("field").getAsString() + "'\n",
-                    ProcessOutputType.STDOUT);
+            case "inputPrepared" -> {
+                String text = record.has("text") ? record.get("text").getAsString()
+                        : "Prepared input '" + record.get("field").getAsString() + "'";
+                task(path).output(text + "\n", ProcessOutputType.STDOUT);
+            }
             case "finished" -> {
                 var node = task(path);
                 var tree = testTrees.remove(path);

@@ -37,6 +37,20 @@ test('interleaved messages and results update the corresponding build row', () =
     ]);
 });
 
+test('input checks appear in the task log with their status and one reason', () => {
+    const build = new Build('//:consumer');
+    const base = { type: 'inputPrepared', task: '//:consumer' };
+    const row = build.accept({ ...base, field: 'files',
+        text: "Prepared input 'files' — CHANGED: contents changed for 'first.txt'" });
+    build.accept({ ...base, field: 'name', text: "Prepared input 'name' — UPTODATE" });
+    build.accept({ ...base, field: 'olderCli' });
+    assert.deepEqual(row.logs, [
+        "Prepared input 'files' — CHANGED: contents changed for 'first.txt'",
+        "Prepared input 'name' — UPTODATE",
+        "Prepared input 'olderCli'"
+    ]);
+});
+
 test('build rows use declarations from their own invocation, including rows created during loading', () => {
     const build = new Build('//:consumer');
     const dependency = build.accept({ type: 'progress', task: '//sub:task', detail: 'Preparing' });

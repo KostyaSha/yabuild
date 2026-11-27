@@ -50,7 +50,8 @@ class Build {
             this.rows.set(event.task, row);
             this.root.children.push(row);
         }
-        if (event.type === 'message') row.logs.push(event.text);
+        const text = buildLogText(event);
+        if (text !== undefined) row.logs.push(text);
         if (event.type === 'progress') row.status = event.detail;
         if (event.type === 'finished') {
             row.status = event.result;
@@ -60,4 +61,9 @@ class Build {
     }
 }
 
-module.exports = { taskTree, Build };
+function buildLogText(event) {
+    if (event.type === 'message') return event.text;
+    if (event.type === 'inputPrepared') return event.text ?? "Prepared input '" + event.field + "'";
+}
+
+module.exports = { taskTree, Build, buildLogText };

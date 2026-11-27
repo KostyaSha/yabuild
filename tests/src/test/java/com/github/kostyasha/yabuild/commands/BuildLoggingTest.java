@@ -1,5 +1,7 @@
 package com.github.kostyasha.yabuild.commands;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.github.kostyasha.yabuild.api.TaskResult;
 import com.github.kostyasha.yabuild.logging.BuildEvent;
 import com.github.kostyasha.yabuild.logging.ConsoleBuildLogger;
@@ -86,6 +88,53 @@ class BuildLoggingTest {
         assertThat(Files.readString(file)).contains("[//:broken] partial", diagnostic, "//:broken FAIL", "Build failed!")
                 .doesNotContain("\033", "\r");
         assertThat(run(project, file, "plain", "broken", 1)).contains(diagnostic).doesNotContain("\033", "\r");
+    }
+
+    @Test
+    void reportsInputStatusAndOnlyTheFirstChangedFileInThePreparedLine(@TempDir Path project) throws Exception {
+        Files.writeString(project.resolve("yabuild_module.groovy"), """
+                import com.github.kostyasha.yabuild.api.AbstractTask
+                import com.github.kostyasha.yabuild.api.Input
+                import com.github.kostyasha.yabuild.api.io.ProductsProvider
+                import com.github.kostyasha.yabuild.dsl.Task
+
+                @Task(version = 1)
+                class Consumer extends AbstractTask {
+                    @Input ProductsProvider files
+                    void doBuild() {}
+                }
+                tasks.register('consumer', Consumer) {
+                    files = productsBuilder().includeDir('first').includeDir('second')
+                }
+                """);
+        var first = Files.createDirectory(project.resolve("first")).resolve("first.txt");
+        var second = Files.createDirectory(project.resolve("second")).resolve("second.txt");
+        Files.writeString(first, "before");
+        Files.writeString(second, "before");
+        assertThat(preparedInput(project).path("status").asText()).isEqualTo("NEW");
+        var unchanged = preparedInput(project);
+        assertThat(unchanged.path("text").asText()).isEqualTo("Prepared input 'files' — UPTODATE");
+        assertThat(unchanged.has("reason")).isFalse();
+
+        Files.writeString(first, "after");
+        Files.writeString(second, "after");
+        var changed = preparedInput(project);
+        assertThat(changed.path("status").asText()).isEqualTo("CHANGED");
+        assertThat(changed.path("reason").asText()).isEqualTo("contents changed for 'first.txt'");
+        assertThat(changed.path("text").asText()).isEqualTo("Prepared input 'files' — CHANGED: contents changed for 'first.txt'");
+    }
+
+    private static JsonNode preparedInput(Path project) throws Exception {
+        var events = project.resolve("inputs.jsonl");
+        assertThat(CLI.getCommandLine().execute("build", "--events-file", events.toString(), "-p",
+                project.toString(), "//:consumer")).isZero();
+        var mapper = new ObjectMapper();
+        for (String line : Files.readAllLines(events)) {
+            var record = mapper.readTree(line);
+            if (record.path("type").asText().equals("inputPrepared")
+                    && record.path("field").asText().equals("files")) return record;
+        }
+        throw new AssertionError("No prepared input event for files");
     }
 
     private static String run(Path project, Path file, String mode, String task, int exitCode) {

@@ -67,7 +67,8 @@ class ParallelBuildPlanExecutor(taskExecutor: TaskExecutor, private val jobs: In
                     try {
                         task.progress("Preparing input '${input.fieldName}'")
                         withContextLoader(task.executionLoader) { input.bind.run() }
-                        task.getModule().project.buildLogger.emit(BuildEvent.InputPrepared(task.getFullPath(), input.fieldName))
+                        val logger = task.getModule().project.buildLogger
+                        if (!logger.reportsInputs()) logger.emit(BuildEvent.InputPrepared(task.getFullPath(), input.fieldName))
                     } catch (e: Throwable) {
                         task.reportInputFailure(e, "Failed to prepare '${input.fieldName}'")
                         throw IllegalStateException("Preparing '${input.fieldName}' of ${task.getFullPath()}", e)

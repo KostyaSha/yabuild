@@ -1,5 +1,6 @@
 package com.github.kostyasha.yabuild.logging
 
+import com.github.kostyasha.yabuild.api.ChangeStatus
 import com.github.kostyasha.yabuild.api.TaskResult
 import com.github.kostyasha.yabuild.dsl.TaskDeclaration
 import java.io.ByteArrayOutputStream
@@ -8,7 +9,13 @@ import java.io.PrintStream
 
 sealed interface BuildEvent {
     data class Progress(val task: String, val detail: String) : BuildEvent
-    data class InputPrepared(val task: String, val field: String) : BuildEvent
+    data class InputPrepared @JvmOverloads constructor(
+        val task: String, val field: String, val status: ChangeStatus? = null, val reason: String? = null
+    ) : BuildEvent {
+        val text: String
+            get() = "Prepared input '${this.field}'" + (status?.let { " — ${it.name}" } ?: "") +
+                (reason?.let { ": $it" } ?: "")
+    }
     data class Message @JvmOverloads constructor(
         val task: String?,
         val text: String,
@@ -36,6 +43,7 @@ sealed interface BuildEvent {
 /** Events may arrive concurrently from task workers and input preparation. */
 fun interface BuildLogger {
     fun emit(event: BuildEvent)
+    fun reportsInputs(): Boolean = false
     fun reportsTests(): Boolean = false
 }
 

@@ -35,7 +35,7 @@ class ConsoleBuildLogger @JvmOverloads constructor(
             is BuildEvent.Progress -> "> Executing ${clean(event.task)} ${clean(event.detail)}".replace('\n', ' ')
             is BuildEvent.InputPrepared -> {
                 active.remove(event.task)
-                "[${clean(event.task)}] Prepared input '${clean(event.field)}'"
+                "[${clean(event.task)}] ${clean(event.text).replace('\n', ' ')}"
             }
             is BuildEvent.Message -> clean(event.text).lines().joinToString("\n") {
                 if (event.task == null) it else "[${clean(event.task)}] $it"

@@ -3,7 +3,7 @@ const { isProjectScript, SyncQueue } = require('./autoSync');
 const { runCli } = require('./cli');
 const { fileStamp, indexDeclarations } = require('./declarations');
 const { TaskCodeLenses } = require('./codeLenses');
-const { taskTree, Build } = require('./model');
+const { taskTree, Build, buildLogText } = require('./model');
 
 const icons = { root: 'root-folder', module: 'folder', build: 'tools', result: 'sync' };
 const resultIcons = { SUCCESS: 'pass', UPTODATE: 'history', FAIL: 'error', Cancelled: 'circle-slash' };
@@ -167,9 +167,10 @@ function activate(context) {
                     }
                     const row = currentBuild?.accept(event);
                     if (row) refreshBuild();
-                    if (event.type === 'message') {
-                        log.appendLine(event.task ? '[' + event.task + '] ' + event.text : event.text);
-                        if (row && row === selectedLog) taskLog.appendLine(event.text);
+                    const text = buildLogText(event);
+                    if (text !== undefined) {
+                        log.appendLine(event.task ? '[' + event.task + '] ' + text : text);
+                        if (row && row === selectedLog) taskLog.appendLine(text);
                     } else if (event.type === 'finished') {
                         log.appendLine('[' + event.task + '] ' + event.result);
                     }

@@ -6,6 +6,7 @@ import com.github.kostyasha.yabuild.api.Input
 import com.github.kostyasha.yabuild.api.io.field.change.FieldChange
 import com.github.kostyasha.yabuild.exceptions.inputFailure
 import com.github.kostyasha.yabuild.exceptions.YABuildException
+import com.github.kostyasha.yabuild.logging.BuildEvent
 import java.lang.reflect.Field
 import java.util.function.Consumer
 import org.apache.commons.lang3.reflect.FieldUtils
@@ -35,20 +36,20 @@ open class SequientialFieldsProcessor(fieldChanges: MutableSet<FieldChange>) : F
         ignoreChangeStatus: Boolean,
         task: AbstractTask
     ): ChangeStatus {
-        return processField(field, optional, ignoreChangeStatus, task, null)
+        return processField(field, readInput(field, task), optional, ignoreChangeStatus, task, null)
+    }
+
+    private fun readInput(field: Field, task: AbstractTask): Any? = try {
+        FieldUtils.readField(field, task, true)
+    } catch (e: IllegalAccessException) {
+        throw task.inputFailure(field, null, "Could not read the input", e)
     }
 
     private fun processField(
-        field: Field, optional: Boolean, ignoreChangeStatus: Boolean,
+        field: Field, fieldObject: Any?, optional: Boolean, ignoreChangeStatus: Boolean,
         task: AbstractTask, explain: Consumer<String>?
     ): ChangeStatus {
         val fieldName = field.getName()
-        val fieldObject: Any?
-        try {
-            fieldObject = FieldUtils.readField(field, task, true)
-        } catch (e: IllegalAccessException) {
-            throw task.inputFailure(field, null, "Could not read the input", e)
-        }
         val previousState = task.getPreviousState()
         var oldValue: Any? = null
         if (previousState != null) {
@@ -108,6 +109,8 @@ open class SequientialFieldsProcessor(fieldChanges: MutableSet<FieldChange>) : F
     override fun processFields(task: AbstractTask, reasons: MutableList<String>?): ChangeStatus {
         val previousState = task.getPreviousState()
         val report = reasons != null && previousState != null
+        val logger = task.getModule().project.buildLogger
+        val reportInputs = logger.reportsInputs()
         val taskClass: Class<out AbstractTask> = task.javaClass
         var changeStatus = ChangeStatus.NOINPUT
         val inputs = FieldUtils.getFieldsListWithAnnotation(taskClass, Input::class.java)
@@ -115,20 +118,28 @@ open class SequientialFieldsProcessor(fieldChanges: MutableSet<FieldChange>) : F
             val annotation = field.getAnnotation<Input>(Input::class.java)
             val optional = !annotation.required
             val ignoreChangeStatus = annotation.ignoreChangeStatus
-            val before = if (report) reasons.size else 0
             val name = field.getName()
-            val details: Consumer<String>? = if (report && annotation.serializable && !ignoreChangeStatus)
-                Consumer { detail: String? -> reasons!!.add("Input '" + name + "': " + detail + ".") }
-            else
-            null
-            val status = processField(field, optional, ignoreChangeStatus, task, details)
-            if (report && reasons.size == before && status.level < ChangeStatus.UPTODATE.level) {
-                val reason = when (status) {
+            var firstDetail: String? = null
+            val details = if ((report || reportInputs) && annotation.serializable && !ignoreChangeStatus) {
+                Consumer<String> { detail ->
+                    if (firstDetail == null) firstDetail = detail
+                    if (report) reasons.add("Input '$name': $detail.")
+                }
+            } else null
+            val value = readInput(field, task)
+            val status = processField(field, value, optional, ignoreChangeStatus, task, details)
+            val changed = status.level < ChangeStatus.UPTODATE.level
+            val fallback = if (changed && firstDetail == null) {
+                when (status) {
                     ChangeStatus.ALWAYSRUN -> "requires execution on every build"
                     ChangeStatus.NEW -> "has no previous value"
                     else -> "value changed"
                 }
-                reasons.add("Input '" + name + "': " + reason + ".")
+            } else null
+            if (report && fallback != null) reasons.add("Input '$name': $fallback.")
+            if (reportInputs && (value != null || changed)) {
+                val reason = if (changed) firstDetail ?: fallback else null
+                logger.emit(BuildEvent.InputPrepared(task.getFullPath(), name, status, reason))
             }
             log.debug("Field '{}' change status: '{}'", field.getName(), status.text)
             if (status.level < changeStatus.level) {
