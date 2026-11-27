@@ -60,6 +60,33 @@ class ForceRerunTest {
         assertThat(root.resolve("item.runs")).hasContent("xx");
     }
 
+    @ParameterizedTest
+    @ValueSource(ints = {1, 3})
+    void alwaysRunsMarkedTasksOnlyWithinTheRequestedPlan(int jobs) throws Exception {
+        Files.writeString(root.resolve("yabuild_module.groovy"), """
+                import com.github.kostyasha.yabuild.api.AbstractTask
+                import com.github.kostyasha.yabuild.dsl.Task
+
+                @Task(version = 1)
+                class Count extends AbstractTask {
+                    void doBuild() { getModule().file(taskName + '.runs') << 'x' }
+                }
+
+                tasks.register('marked', Count)
+                tasks.register('cached', Count)
+                tasks.register('unrelated', Count)
+                tasks.register('build', Count) { depends('marked', 'cached') }
+                """);
+
+        assertThat(build(jobs, "//:build")).isZero();
+        assertThat(build(jobs, "--always-run", "//:marked,//:unrelated", "//:build")).isZero();
+        assertThat(build(jobs, "//:build")).isZero();
+        assertThat(root.resolve("marked.runs")).hasContent("xx");
+        assertThat(root.resolve("cached.runs")).hasContent("x");
+        assertThat(root.resolve("build.runs")).hasContent("x");
+        assertThat(root.resolve("unrelated.runs")).doesNotExist();
+    }
+
     private int build(int jobs, String... targets) {
         var args = new ArrayList<>(List.of("build", "-p", root.toString(), "-j", String.valueOf(jobs)));
         args.addAll(List.of(targets));

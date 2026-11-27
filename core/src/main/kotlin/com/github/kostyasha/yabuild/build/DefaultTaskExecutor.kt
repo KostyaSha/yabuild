@@ -24,6 +24,7 @@ import org.slf4j.LoggerFactory
 
 open class DefaultTaskExecutor(fieldsProcessor: FieldsProcessor) : TaskExecutor(fieldsProcessor) {
     internal var rerunTaskPaths: Set<String> = emptySet()
+    internal var alwaysRunTaskPaths: Set<String> = emptySet()
     private val strategies: MutableMap<Class<out TaskVersionStrategy>, TaskVersionStrategy> =
         HashMap<Class<out TaskVersionStrategy>, TaskVersionStrategy>()
 
@@ -134,6 +135,10 @@ open class DefaultTaskExecutor(fieldsProcessor: FieldsProcessor) : TaskExecutor(
             if (task.isAlwaysRun) {
                 changeStatus = ChangeStatus.ALWAYSRUN
                 if (explain) reasons!!.add("Task is configured to always run.")
+            }
+            if (path in alwaysRunTaskPaths) {
+                changeStatus = ChangeStatus.ALWAYSRUN
+                reasons?.add("Task was marked to always run by --always-run.")
             }
 
             task.progress(task.taskId + " " + changeStatus.text)

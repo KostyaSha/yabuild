@@ -39,10 +39,12 @@ import java.awt.*;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 
 public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
     private static final Logger LOG = Logger.getInstance(TasksToolWindow.class);
@@ -125,7 +127,8 @@ public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
                     }
                 }
             });
-            PopupHandler.installPopupMenu(tasks, new DefaultActionGroup(run, debug, declarationAction()), "YABuild.TaskPopup");
+            PopupHandler.installPopupMenu(tasks, new DefaultActionGroup(run, debug, declarationAction(),
+                    alwaysRunAction(() -> directory, tasks::selectedTask)), "YABuild.TaskPopup");
             showDirectory();
             watchDirectory();
             if (autoSync != null) autoSync.request();
@@ -247,6 +250,47 @@ public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
         private void showDirectory() {
             status.setText(directory == null ? "Choose a project folder" : directory.toString());
             status.setToolTipText(status.getText());
+            tasks.setAlwaysRun(alwaysRunPaths(directory));
+        }
+
+        private List<String> alwaysRunPaths(Path root) {
+            var paths = root == null ? null : PropertiesComponent.getInstance(project).getList(alwaysRunKey(root));
+            return paths == null ? List.of() : List.copyOf(paths);
+        }
+
+        private static String alwaysRunKey(Path root) {
+            return "yabuild.alwaysRun." + root.toAbsolutePath().normalize();
+        }
+
+        private AnAction alwaysRunAction(Supplier<Path> root, Supplier<String> task) {
+            return new DumbAwareToggleAction("Always Run", "Run this task whenever it is part of a build", null) {
+                @Override
+                public @NotNull ActionUpdateThread getActionUpdateThread() { return ActionUpdateThread.EDT; }
+
+                @Override
+                public void update(@NotNull AnActionEvent event) {
+                    super.update(event);
+                    event.getPresentation().setEnabledAndVisible(!disposed && root.get() != null && task.get() != null);
+                }
+
+                @Override
+                public boolean isSelected(@NotNull AnActionEvent event) {
+                    var path = task.get();
+                    return path != null && alwaysRunPaths(root.get()).contains(path);
+                }
+
+                @Override
+                public void setSelected(@NotNull AnActionEvent event, boolean selected) {
+                    var buildRoot = root.get();
+                    var path = task.get();
+                    if (disposed || buildRoot == null || path == null) return;
+                    var updated = new ArrayList<>(alwaysRunPaths(buildRoot));
+                    if (selected && !updated.contains(path)) updated.add(path);
+                    if (!selected) updated.remove(path);
+                    PropertiesComponent.getInstance(project).setList(alwaysRunKey(buildRoot), updated);
+                    tasks.setAlwaysRun(alwaysRunPaths(directory));
+                }
+            };
         }
 
         private void applySourceLayout() {
@@ -296,7 +340,8 @@ public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
                     action("Run '" + task + "'", "Run this task", AllIcons.Actions.Execute,
                             () -> true, () -> execute(root, task, Mode.RUN)),
                     action("Debug '" + task + "'", "Debug this task", AllIcons.Actions.StartDebugger,
-                            () -> true, () -> execute(root, task, Mode.DEBUG)));
+                            () -> true, () -> execute(root, task, Mode.DEBUG)),
+                    alwaysRunAction(() -> root, () -> task));
         }
 
         @Override
@@ -331,6 +376,7 @@ public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
             int workers = (Integer) jobs.getValue();
             boolean explain = PropertiesComponent.getInstance(project).getBoolean(EXPLAIN);
             boolean loading = task == null && rerun.isEmpty();
+            var alwaysRun = loading ? List.<String>of() : alwaysRunPaths(root);
             if (loading) sourceLayout = null;
             String target = test != null ? task + " · " + test.name()
                     : rerun.isEmpty() ? task : String.join(", ", rerun);
@@ -338,7 +384,7 @@ public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
             setBusy(true);
             if (mode == Mode.DEBUG) {
                 status.setText("Debugging " + task);
-                debugTask(root, task, workers, explain);
+                debugTask(root, task, workers, explain, alwaysRun);
                 return;
             }
             status.setText(loading ? "Loading tasks…" : "Running " + target);
@@ -351,7 +397,7 @@ public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
                 @Override
                 public void run(@NotNull ProgressIndicator indicator) {
                     var session = new BuildSession(project, root, title, loading, TaskPanel.this);
-                    try (var build = BuildProcess.create(root, task, workers, explain, session, null, rerun,
+                    try (var build = BuildProcess.create(root, task, workers, explain, session, null, rerun, alwaysRun,
                             test == null ? null : test.id())) {
                         build.process.startNotify();
                         paths = build.await(() -> disposed || project.isDisposed());
@@ -399,7 +445,7 @@ public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
             }.queue();
         }
 
-        private void debugTask(Path root, String task, int workers, boolean explain) {
+        private void debugTask(Path root, String task, int workers, boolean explain, List<String> alwaysRun) {
             var done = new CompletableFuture<String>();
             done.thenAccept(message -> ApplicationManager.getApplication().invokeLater(() -> {
                 if (!disposed) {
@@ -408,7 +454,7 @@ public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
                 }
             }, project.getDisposed()));
             try {
-                var profile = new TaskDebugProfile(root, task, workers, explain, project, this);
+                var profile = new TaskDebugProfile(root, task, workers, explain, alwaysRun, project, this);
                 var environment = ExecutionEnvironmentBuilder.create(project, DefaultDebugExecutor.getDebugExecutorInstance(), profile)
                         .build(new ProgramRunner.Callback() {
                             @Override

@@ -18,8 +18,10 @@ import org.jetbrains.annotations.NotNull;
 import javax.swing.Icon;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.List;
 
-record TaskDebugProfile(Path directory, String task, int jobs, boolean explain, com.intellij.openapi.project.Project project,
+record TaskDebugProfile(Path directory, String task, int jobs, boolean explain, List<String> alwaysRun,
+                        com.intellij.openapi.project.Project project,
                         BuildSession.TaskActions actions)
         implements ModuleRunProfile {
     @Override
@@ -67,7 +69,7 @@ record TaskDebugProfile(Path directory, String task, int jobs, boolean explain, 
             var session = new BuildSession(project, directory, getName(), false, actions);
             BuildProcess build;
             try {
-                build = BuildProcess.create(directory, task, jobs, explain, session, agent, java.util.List.of(), null);
+                build = BuildProcess.create(directory, task, jobs, explain, session, agent, List.of(), alwaysRun, null);
             } catch (IOException | ExecutionException e) {
                 session.abort(e.toString());
                 throw new ExecutionException(e);

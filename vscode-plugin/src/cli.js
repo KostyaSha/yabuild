@@ -34,7 +34,7 @@ class Events {
     }
 }
 
-async function runCli({ root, jar, task, jobs = 1, explain = false, signal, onEvent, onOutput, attach, rerun = [] }) {
+async function runCli({ root, jar, task, jobs = 1, explain = false, signal, onEvent, onOutput, attach, rerun = [], alwaysRun = [] }) {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'yabuild-vscode-'));
     const eventFile = path.join(dir, 'events.jsonl');
     let file, child, closed;
@@ -50,6 +50,7 @@ async function runCli({ root, jar, task, jobs = 1, explain = false, signal, onEv
         if (building) {
             args.push('-j', String(jobs));
             if (explain) args.push('--explain');
+            if (alwaysRun.length) args.push('--always-run', alwaysRun.join(','));
         }
         if (rerun.length) args.push('--rerun', rerun.join(','));
         if (task) args.push(task);

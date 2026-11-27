@@ -3,6 +3,7 @@ package com.github.kostyasha.yabuild.idea;
 import com.intellij.icons.AllIcons;
 import com.intellij.openapi.util.IconLoader;
 import com.intellij.ui.ColoredTreeCellRenderer;
+import com.intellij.ui.RowIcon;
 import com.intellij.ui.treeStructure.Tree;
 import org.jetbrains.annotations.NotNull;
 
@@ -15,9 +16,13 @@ import javax.swing.tree.TreeSelectionModel;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Set;
 
 final class TaskTree extends Tree {
     private static final Icon MODULE_ICON = IconLoader.getIcon("/icons/module-box.svg", TaskTree.class);
+    private static final Icon ALWAYS_RUN_ICON = new RowIcon(AllIcons.Actions.Compile,
+            IconLoader.getIcon("/icons/always-run.svg", TaskTree.class));
+    private Set<String> alwaysRun = Set.of();
 
     private record TaskItem(String fullPath) {
         @Override
@@ -39,13 +44,18 @@ final class TaskTree extends Tree {
                 var item = node.getUserObject();
                 if (item == null) return;
                 append(item.toString());
-                if (item instanceof TaskItem) {
-                    setIcon(AllIcons.Actions.Compile);
+                if (item instanceof TaskItem task) {
+                    setIcon(alwaysRun.contains(task.fullPath()) ? ALWAYS_RUN_ICON : AllIcons.Actions.Compile);
                 } else {
                     setIcon(node.isRoot() ? AllIcons.Nodes.Project : MODULE_ICON);
                 }
             }
         });
+    }
+
+    void setAlwaysRun(List<String> paths) {
+        alwaysRun = Set.copyOf(paths);
+        repaint();
     }
 
     String selectedTask() {

@@ -5,10 +5,12 @@ const { fileStamp, indexDeclarations } = require('./declarations');
 const { TaskCodeLenses } = require('./codeLenses');
 const { taskTree, Build } = require('./model');
 
-const icons = { root: 'root-folder', module: 'folder', task: 'symbol-method', build: 'tools', result: 'sync' };
+const icons = { root: 'root-folder', module: 'folder', build: 'tools', result: 'sync' };
 const resultIcons = { SUCCESS: 'pass', UPTODATE: 'history', FAIL: 'error', Cancelled: 'circle-slash' };
 
-function tree(context, id, getModel) {
+function tree(context, id, getModel, isAlwaysRun) {
+    const taskIcon = vscode.Uri.joinPath(context.extensionUri, 'media', 'task.svg');
+    const markedTaskIcon = vscode.Uri.joinPath(context.extensionUri, 'media', 'task-always-run.svg');
     const changed = new vscode.EventEmitter();
     const view = vscode.window.createTreeView(id, { canSelectMany: id === 'yabuild.build', treeDataProvider: {
         onDidChangeTreeData: changed.event,
@@ -21,9 +23,11 @@ function tree(context, id, getModel) {
             item.id = node.id;
             item.contextValue = node.source ? node.kind + 'WithSource' : node.kind;
             if (node.kind === 'result' && !getModel()?.targetForRow(node)) item.contextValue = 'taskOutput';
-            item.iconPath = new vscode.ThemeIcon(resultIcons[node.status] || icons[node.kind]);
+            const marked = isAlwaysRun(node);
+            item.iconPath = marked ? markedTaskIcon : node.kind === 'task' ? taskIcon
+                : new vscode.ThemeIcon(resultIcons[node.status] || icons[node.kind]);
             item.description = node.status;
-            if (node.kind === 'task' || node.kind === 'root') item.tooltip = node.id;
+            if (node.kind === 'task' || node.kind === 'root') item.tooltip = marked ? node.id + '\nAlways Run' : node.id;
             if (node.kind === 'build' || node.kind === 'result') {
                 item.command = { command: 'yabuild.showLog', title: 'Show Output', arguments: node.kind === 'result' ? [node.label] : [] };
             }
@@ -40,8 +44,8 @@ function activate(context) {
     const syncLog = window.createOutputChannel('YABuild Sync');
     const taskLog = window.createOutputChannel('YABuild Task');
     let listing, build, selectedLog, active, refreshTimer;
-    const tasks = tree(context, 'yabuild.tasks', () => listing);
-    const builds = tree(context, 'yabuild.build', () => build);
+    const tasks = tree(context, 'yabuild.tasks', () => listing, isAlwaysRun);
+    const builds = tree(context, 'yabuild.build', () => build, isAlwaysRun);
     const lenses = new TaskCodeLenses(context);
     const jar = context.asAbsolutePath('target/cli/yabuild.jar');
     let watchedRoot, watcher;
@@ -55,6 +59,24 @@ function activate(context) {
 
     function register(name, fn) {
         context.subscriptions.push(commands.registerCommand('yabuild.' + name, fn));
+    }
+
+    function taskTarget(node) {
+        if (node?.kind === 'result') return build?.targetForRow(node);
+        if (node && listing?.tasks.get(node.id) === node) return { root: listing.uri, task: node.id };
+    }
+
+    function alwaysRunKey(root) {
+        return 'yabuild.alwaysRun.' + root.toString();
+    }
+
+    function alwaysRunPaths(root) {
+        return context.workspaceState.get(alwaysRunKey(root), []);
+    }
+
+    function isAlwaysRun(node) {
+        const target = taskTarget(node);
+        return target && alwaysRunPaths(target.root).includes(target.task);
     }
 
     function refreshBuild() {
@@ -134,7 +156,7 @@ function activate(context) {
             const settings = workspace.getConfiguration('yabuild', root);
             await runCli({
                 root: root.fsPath, jar, task, jobs: settings.get('jobs', 1), explain: settings.get('explain', false),
-                signal: controller.signal, attach: debugging ? attach : undefined, rerun,
+                signal: controller.signal, attach: debugging ? attach : undefined, rerun, alwaysRun: alwaysRunPaths(root),
                 onOutput: line => log.appendLine(line),
                 async onEvent(event) {
                     if (event.type === 'tasks') {
@@ -271,6 +293,15 @@ function activate(context) {
     });
     register('run', node => run(node, false));
     register('debug', node => run(node, true));
+    register('toggleAlwaysRun', async node => {
+        const target = taskTarget(node);
+        if (!target) return;
+        const paths = alwaysRunPaths(target.root);
+        const next = paths.includes(target.task) ? paths.filter(path => path !== target.task) : [...paths, target.task];
+        await context.workspaceState.update(alwaysRunKey(target.root), next);
+        tasks.refresh();
+        builds.refresh();
+    });
     register('forceRerun', (node, selection) => {
         if (!build?.targetForRow(node)) return;
         const rows = selection?.includes(node) ? selection : [node];

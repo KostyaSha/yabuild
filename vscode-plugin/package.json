@@ -12,7 +12,7 @@
   "extensionKind": ["workspace"],
   "main": "./src/extension.js",
   "capabilities": {"untrustedWorkspaces": {"supported": false}, "virtualWorkspaces": false},
-  "files": ["src", "media/explain-active.svg", "target/cli/yabuild.jar", "LICENSE"],
+  "files": ["src", "media", "target/cli/yabuild.jar", "LICENSE"],
   "scripts": {
     "test": "node --test test/*.test.js",
     "vscode:prepublish": "node scripts/stage.js",
@@ -37,6 +37,7 @@
       {"command": "yabuild.chooseFolder", "category": "YABuild", "title": "Choose Project Folder…", "icon": "$(folder-opened)", "enablement": "!yabuild.busy"},
       {"command": "yabuild.run", "category": "YABuild", "title": "Run Task", "icon": "$(play)", "enablement": "!yabuild.busy"},
       {"command": "yabuild.forceRerun", "category": "YABuild", "title": "Force Rerun Task", "icon": "$(debug-restart)", "enablement": "!yabuild.busy"},
+      {"command": "yabuild.toggleAlwaysRun", "category": "YABuild", "title": "Always Run", "icon": "media/task-always-run.svg"},
       {"command": "yabuild.debug", "category": "YABuild", "title": "Debug Task", "icon": "$(debug-alt)", "enablement": "!yabuild.busy"},
       {"command": "yabuild.goToDeclaration", "category": "YABuild", "title": "Go to Declaration"},
       {"command": "yabuild.stop", "category": "YABuild", "title": "Stop", "icon": "$(debug-stop)", "enablement": "yabuild.busy"}
@@ -45,6 +46,7 @@
       "commandPalette": [
         {"command": "yabuild.goToDeclaration", "when": "false"},
         {"command": "yabuild.forceRerun", "when": "false"},
+        {"command": "yabuild.toggleAlwaysRun", "when": "false"},
         {"command": "yabuild.enableAutoSync", "when": "!config.yabuild.autoSync"},
         {"command": "yabuild.disableAutoSync", "when": "config.yabuild.autoSync"},
         {"command": "yabuild.enableExplain", "when": "!config.yabuild.explain"},
@@ -64,11 +66,13 @@
         {"command": "yabuild.run", "when": "view == yabuild.build && viewItem =~ /^result(WithSource)?$/", "group": "execution@1"},
         {"command": "yabuild.debug", "when": "view == yabuild.build && viewItem =~ /^result(WithSource)?$/", "group": "execution@2"},
         {"command": "yabuild.forceRerun", "when": "view == yabuild.build && viewItem =~ /^result(WithSource)?$/", "group": "execution@3"},
+        {"command": "yabuild.toggleAlwaysRun", "when": "view == yabuild.build && viewItem =~ /^result(WithSource)?$/", "group": "execution@4"},
         {"command": "yabuild.goToDeclaration", "when": "view == yabuild.tasks && viewItem == taskWithSource", "group": "navigation"},
         {"command": "yabuild.run", "when": "view == yabuild.tasks && viewItem =~ /^task(WithSource)?$/", "group": "inline@1"},
         {"command": "yabuild.debug", "when": "view == yabuild.tasks && viewItem =~ /^task(WithSource)?$/", "group": "inline@2"},
         {"command": "yabuild.run", "when": "view == yabuild.tasks && viewItem =~ /^task(WithSource)?$/", "group": "execution@1"},
-        {"command": "yabuild.debug", "when": "view == yabuild.tasks && viewItem =~ /^task(WithSource)?$/", "group": "execution@2"}
+        {"command": "yabuild.debug", "when": "view == yabuild.tasks && viewItem =~ /^task(WithSource)?$/", "group": "execution@2"},
+        {"command": "yabuild.toggleAlwaysRun", "when": "view == yabuild.tasks && viewItem =~ /^task(WithSource)?$/", "group": "execution@3"}
       ]
     },
     "configuration": {

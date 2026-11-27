@@ -32,6 +32,10 @@ open class BuildCmd : Callable<Int> {
         description = ["Reset the saved state of these tasks and run them. Repeatable. Dependencies use normal cache checks."])
     private var rerunPaths = linkedSetOf<String>()
 
+    @CommandLine.Option(names = ["--always-run"], split = ",(?=//)", paramLabel = "TASK[,TASK...]",
+        description = ["Run these tasks whenever they are in the selected plan. Repeatable."])
+    private var alwaysRunPaths = linkedSetOf<String>()
+
     @CommandLine.Option(names = ["--test-id"], paramLabel = "ID",
         description = ["Run only the specified test in the target test task."])
     private var testId: String? = null
@@ -140,6 +144,7 @@ open class BuildCmd : Callable<Int> {
     }
 
     private fun runTasks(project: Project): BuildPlan {
+        project.taskExecutor.alwaysRunTaskPaths = alwaysRunPaths.toSet()
         testId?.let { id ->
             val path = requireNotNull(taskPath)
             val task = project.moduleRegistry.getTask(path) as? SelectableTestTask
