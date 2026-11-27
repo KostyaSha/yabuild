@@ -37,13 +37,13 @@ their sources are available, including Java tasks bundled with YABuild. It
 also describes the built-in DSL commands and the inputs to `jvmJar` and
 `fatJar`.
 
-After **Sync**, use **Apply Source Layout** to map a module's `sourceScopes`
-to IDEA source and resource roots. Both Java and Kotlin directories in a
-`TEST` scope become test source roots, including named scopes like
-`integrationTest`. The action reuses existing content roots and creates an
-IDEA module where the build has no owning content root. It updates roots
-previously added by YABuild and reports conflicts with roots already
-configured in IDEA.
+**Sync** and **Auto Sync** apply `sourceScopes` to IDEA. Each YABuild module
+with declared scopes gets its own IDEA module if its directory has no exact
+content-root match, including directories inside the root IDEA module. Java
+and Kotlin directories in a `TEST` scope become test source roots, including
+named scopes such as `integrationTest`. Sync moves roots previously added by
+YABuild to the corresponding module and reports conflicts with manually
+configured roots. **Apply Source Layout** reapplies the last loaded scopes.
 
 ## Build the ZIP
 

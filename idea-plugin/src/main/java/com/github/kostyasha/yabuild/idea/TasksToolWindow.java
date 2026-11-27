@@ -18,6 +18,7 @@ import com.intellij.ui.PopupHandler;
 import com.intellij.ide.util.PropertiesComponent;
 import com.intellij.openapi.Disposable;
 import com.intellij.openapi.application.WriteIntentReadAction;
+import com.intellij.openapi.diagnostic.Logger;
 import com.intellij.openapi.fileChooser.FileChooser;
 import com.intellij.openapi.fileChooser.FileChooserDescriptorFactory;
 import com.intellij.openapi.fileEditor.FileDocumentManager;
@@ -44,6 +45,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.BooleanSupplier;
 
 public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
+    private static final Logger LOG = Logger.getInstance(TasksToolWindow.class);
+
     @Override
     public void createToolWindowContent(@NotNull Project project, @NotNull ToolWindow window) {
         var panel = new TaskPanel(project);
@@ -74,7 +77,7 @@ public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
             this.project = project;
             String saved = PropertiesComponent.getInstance(project).getValue("yabuild.root", project.getBasePath());
             if (saved != null) directory = Path.of(saved);
-            AnAction sync = action("Sync", "Reload YABuild tasks", AllIcons.Actions.Refresh,
+            AnAction sync = action("Sync", "Reload YABuild tasks and update IntelliJ source roots", AllIcons.Actions.Refresh,
                     () -> directory != null, () -> execute(null, false));
             AnAction folder = action("Choose Folder…", "Choose a YABuild project folder", AllIcons.Actions.MenuOpen,
                     () -> true, this::chooseFolder);
@@ -228,11 +231,27 @@ public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
 
         private void applySourceLayout() {
             if (directory == null || sourceLayout == null) return;
-            var result = sourceLayout.apply(project, directory);
-            String summary = "Source layout: " + result.added() + " added, " + result.removed() + " removed";
-            if (result.conflicts() > 0) summary += ", " + result.conflicts() + " conflicting";
+            String summary = applySourceLayout(directory, sourceLayout);
+            if (summary == null) return;
             status.setText(summary);
             status.setToolTipText(summary);
+        }
+
+        private String applySourceLayout(Path root, IdeaSourceLayout layout) {
+            if (layout == null || !layout.canApply(project, root)) return null;
+            if (!TrustedProjects.isTrusted(project)) return "Trust this project in IDEA to apply source layout";
+            try {
+                var result = layout.apply(project, root);
+                String summary = "Source layout: " + result.modulesCreated() + " modules created, "
+                        + result.added() + " roots added, " + result.removed() + " removed";
+                if (result.conflicts() > 0) summary += ", " + result.conflicts() + " conflicting";
+                return summary;
+            } catch (ProcessCanceledException e) {
+                throw e;
+            } catch (RuntimeException e) {
+                LOG.warn("Could not apply YABuild source layout for " + root, e);
+                return "Could not apply source layout · " + (e.getMessage() == null ? e : e.getMessage());
+            }
         }
 
         private void setBusy(boolean value) {
@@ -330,14 +349,18 @@ public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
 
                 @Override
                 public void onSuccess() {
-                    if (disposed) return;
+                    if (disposed || project.isDisposed()) return;
                     if (failure != null) {
                         status.setText("Failed · see Build output");
                     } else if (loading) {
                         sourceLayout = loadedLayout;
                         tasks.showTasks(root, paths);
                         TaskGutterProvider.publish(project, root, paths, declarations, TaskPanel.this::execute);
-                        status.setText(paths.size() + (paths.size() == 1 ? " task" : " tasks"));
+                        String summary = paths.size() + (paths.size() == 1 ? " task" : " tasks");
+                        String layoutSummary = applySourceLayout(root, loadedLayout);
+                        if (layoutSummary != null) summary += " · " + layoutSummary;
+                        status.setText(summary);
+                        status.setToolTipText(summary);
                     } else {
                         status.setText("Finished " + target);
                     }
