@@ -2,6 +2,7 @@ package com.github.kostyasha.yabuild.dsl.kts
 
 import com.github.kostyasha.yabuild.api.isolation.ClassLoadingPolicy
 import com.github.kostyasha.yabuild.api.AbstractTask
+import com.github.kostyasha.yabuild.api.Project
 import com.github.kostyasha.yabuild.api.TaskInstance
 import com.github.kostyasha.yabuild.api.module.Module
 import com.github.kostyasha.yabuild.api.module.ModulesSpecLoader
@@ -12,22 +13,9 @@ import com.github.kostyasha.yabuild.dsl.ModuleSpec
 import com.github.kostyasha.yabuild.dsl.TaskDeclaration
 import com.github.kostyasha.yabuild.dsl.TaskSpec
 import com.github.kostyasha.yabuild.exceptions.YABuildException
-import javax.script.ScriptEngineManager
 import java.io.File
-import javax.script.SimpleBindings
 import kotlin.reflect.KClass
 import kotlin.reflect.KMutableProperty1
-import kotlin.script.experimental.api.ResultValue
-import kotlin.script.experimental.api.ScriptCompilationConfiguration
-import kotlin.script.experimental.api.ScriptDiagnostic
-import kotlin.script.experimental.api.ScriptEvaluationConfiguration
-import kotlin.script.experimental.api.implicitReceivers
-import kotlin.script.experimental.api.valueOr
-import kotlin.script.experimental.host.FileScriptSource
-import kotlin.script.experimental.jvm.baseClassLoader
-import kotlin.script.experimental.jvm.dependenciesFromClassloader
-import kotlin.script.experimental.jvm.jvm
-import kotlin.script.experimental.jvmhost.BasicJvmScriptingHost
 
 private val scriptCaller = StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE)
 
@@ -36,12 +24,9 @@ object YabuildDsl {
 
     private val currentProject = ThreadLocal<ProjectSpec>()
 
-    internal fun runProjectScript(file: File) =
+    internal fun runProjectScript(file: File, project: Project, host: KotlinScriptHost) =
         evaluate(file, currentProject, ProjectSpec()) {
-            val engine = checkNotNull(ScriptEngineManager().getEngineByExtension("kts")) {
-                "Kotlin script engine is missing"
-            }
-            engine.eval(file.readText(), SimpleBindings())
+            host.evaluate(file, project)
         }
 
     @JvmStatic
@@ -52,22 +37,13 @@ object YabuildDsl {
 
     @JvmStatic
     fun runModuleScript(scriptFile: File, module: Module, modulesSpecLoader: ModulesSpecLoader): ModuleSpec =
+        runModuleScript(scriptFile, module, modulesSpecLoader, KotlinScriptHost())
+
+    internal fun runModuleScript(
+        scriptFile: File, module: Module, modulesSpecLoader: ModulesSpecLoader, host: KotlinScriptHost
+    ): ModuleSpec =
         evaluate(scriptFile, currentModule, ModuleDsl(module, modulesSpecLoader, scriptFile)) { moduleDsl ->
-            val classLoader = Thread.currentThread().contextClassLoader
-            val compilation = ScriptCompilationConfiguration {
-                implicitReceivers(ModuleDsl::class)
-                jvm { dependenciesFromClassloader(classLoader = classLoader, wholeClasspath = true, unpackJarCollections = true) }
-            }
-            val evaluation = ScriptEvaluationConfiguration {
-                implicitReceivers(moduleDsl)
-                jvm { baseClassLoader(classLoader) }
-            }
-            val result = BasicJvmScriptingHost().eval(FileScriptSource(scriptFile), compilation, evaluation).valueOr { failure ->
-                val errors = failure.reports.filter { it.severity >= ScriptDiagnostic.Severity.ERROR }
-                throw YABuildException(errors.joinToString("\n") { it.render() }, errors.firstNotNullOfOrNull { it.exception })
-            }
-            val value = result.returnValue
-            if (value is ResultValue.Error) throw value.error
+            host.evaluate(scriptFile, module.project, moduleDsl)
         }.moduleSpec
 
     private fun <T> evaluate(file: File, scope: ThreadLocal<T>, model: T, run: (T) -> Unit): T {

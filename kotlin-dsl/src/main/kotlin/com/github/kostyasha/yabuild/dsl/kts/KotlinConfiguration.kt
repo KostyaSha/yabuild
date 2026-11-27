@@ -8,9 +8,10 @@ import java.io.File
 
 class KotlinConfiguration : ConfigurationLanguage {
     override val suffix = "kts"
+    private val host = KotlinScriptHost()
 
-    override fun project(file: File, project: Project, cached: Boolean) = YabuildDsl.runProjectScript(file)
+    override fun project(file: File, project: Project, cached: Boolean) = YabuildDsl.runProjectScript(file, project, host)
 
     override fun module(file: File, module: Module, loader: ModulesSpecLoader, cached: Boolean, parent: ClassLoader) =
-        YabuildDsl.runModuleScript(file, module, loader)
+        YabuildDsl.runModuleScript(file, module, loader, host)
 }

@@ -64,6 +64,11 @@ tasks {
 
 Run the pipeline with `build //app:build`. When both DSL modules are installed, each included module can use its own configuration language.
 
+YABuild stores compiled Kotlin configuration scripts in the project's
+`.yabuild/kotlin-scripts` directory. It reuses the bytecode when the script
+and its compilation inputs match, and evaluates the script on every project
+load so that configuration can read current files and environment settings.
+
 YABuild uses this layout for the IntelliJ plugin. The root includes
 `idea-plugin`, its tasks live in `idea-plugin/yabuild_module.kts`, and
 `./yabuildw build //idea-plugin:dist` selects its package task from the root.
