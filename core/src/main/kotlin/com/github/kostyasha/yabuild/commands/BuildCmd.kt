@@ -21,6 +21,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardOpenOption
 import java.util.concurrent.Callable
+import java.util.concurrent.TimeUnit
 import picocli.CommandLine
 
 @CommandLine.Command(name = "build", mixinStandardHelpOptions = true, description = ["Build the selected tasks"])
@@ -110,9 +111,9 @@ open class BuildCmd : Callable<Int> {
 
     private fun build(logger: BuildLogger, events: BuildEventWriter? = null): Int {
         BuildConsoleAppender.bind(logger).use {
+            val loadStarted = System.nanoTime()
             val project =
                 Project(File(projectPath).absoluteFile, logger)
-            project.logln("Running task: ", targets.joinToString())
             if (jobs > 1) project.setBuildPlanExecutor(
                 ParallelBuildPlanExecutor(
                     project.taskExecutor,
@@ -122,6 +123,9 @@ open class BuildCmd : Callable<Int> {
             project.taskExecutor.setExplain(explain)
             try {
                 project.loadProject()
+                val loadMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - loadStarted)
+                project.logln("Project load time: ", loadMillis, " ms")
+                project.logln("Running task: ", targets.joinToString())
                 events?.tasks(project.taskDeclarations())
                 val plan = runTasks(project)
                 if (plan.result != TaskResult.FAIL) return CommandLine.ExitCode.OK

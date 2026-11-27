@@ -65,10 +65,34 @@ class BuildLoggingTest {
         String first = Files.readString(file);
         assertThat(first).startsWith("previous build\n").doesNotContain("\033", "\r")
                 .contains("[//:fast] fast fragment complete", "[//:slow] slow fragment complete",
-                        "Prepared input 'localValue'", "//:consumer SUCCESS", "No saved task state.");
+                        "Prepared input 'localValue'", "//:consumer SUCCESS", "No saved task state.")
+                .containsPattern("Project load time: \\d+ ms\\nRunning task:");
         String plain = run(project, file, "plain", "consumer", 0);
         assertThat(plain).doesNotContain("\033", "\r").contains("//:consumer UPTODATE");
         assertThat(Files.readString(file)).isEqualTo(first + plain);
+    }
+
+    @Test
+    void reportsProjectLoadTimeBeforeTaskExecutionInBuildEvents(@TempDir Path project) throws Exception {
+        Files.writeString(project.resolve("yabuild_module.groovy"), "tasks.registerScripted('example') {}\n");
+        var events = project.resolve("build.jsonl");
+        assertThat(CLI.getCommandLine().execute("build", "--events-file", events.toString(), "-p",
+                project.toString(), "//:example")).isZero();
+
+        var mapper = new ObjectMapper();
+        var records = Files.readAllLines(events);
+        int loadEvent = -1;
+        int progressEvent = -1;
+        for (int index = 0; index < records.size(); index++) {
+            var record = mapper.readTree(records.get(index));
+            if (record.path("text").asText().matches("Project load time: \\d+ ms")) {
+                assertThat(record.path("type").asText()).isEqualTo("message");
+                assertThat(record.path("task").isNull()).isTrue();
+                loadEvent = index;
+            }
+            if (progressEvent < 0 && record.path("type").asText().equals("progress")) progressEvent = index;
+        }
+        assertThat(loadEvent).isBetween(1, progressEvent - 1);
     }
 
     @Test
