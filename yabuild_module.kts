@@ -56,7 +56,10 @@ tasks {
     binaryDistribution("binZip") {
         depends(runtime)
         libraries = runtime.map { task(it) }
+        val versionFile = file("VERSION")
+        version = versionFile.readText().trim()
         from = listOf(
+            Product.newProduct(versionFile),
             Product.newProduct(file("src/dist/bin/yabuild"), "bin/yabuild"),
             Product.newProduct(file("src/dist/bin/yabuild.cmd"), "bin/yabuild.cmd"),
             Product.newProduct(file("LICENSE")),

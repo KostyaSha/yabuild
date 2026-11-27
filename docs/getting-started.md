@@ -28,7 +28,7 @@ another distribution to update the wrapper. For the local example below, first
 [build the distribution ZIP](#build-yabuild-with-yabuild).
 
 ```sh
-java -jar "$cli" wrapper --distribution target/yabuild/dist/yabuild-bin.zip
+java -jar "$cli" wrapper --distribution "target/yabuild/dist/yabuild-$(cat VERSION)-bin.zip"
 ./yabuildw list
 ```
 
@@ -36,7 +36,7 @@ For a shared project, use a published HTTPS distribution and its SHA-256.
 Commit `yabuildw`, `yabuildw.cmd`, and both files under `yabuild/wrapper/`.
 
 ```sh
-java -jar "$cli" wrapper --distribution https://builds.example.org/yabuild-bin.zip \
+java -jar "$cli" wrapper --distribution https://builds.example.org/yabuild-0.1.0-bin.zip \
   --sha256 "$release_sha256"
 ```
 
@@ -86,15 +86,16 @@ the versions pinned in `runtime-deps.lock` and `test-deps.lock`. Later builds
 reuse the [shared Maven cache](maven-dependencies.md).
 
 The distribution build compiles the Java and Kotlin modules, runs both JUnit
-test suites, and writes `yabuild-bin.zip`, `yabuild-bin.zip.sha256`, and
+test suites, and writes `yabuild-<version>-bin.zip`, its SHA-256 file, and
 `yabuild-docs.zip` to `target/yabuild/dist/`. The binary ZIP includes Unix
 and Windows launchers under `yabuild/bin/` and the runtime JARs under
 `yabuild/lib/`.
 
 ```sh
+archive="yabuild-$(cat VERSION)-bin.zip"
 cd target/yabuild/dist
-shasum -a 256 -c yabuild-bin.zip.sha256
-unzip yabuild-bin.zip
+shasum -a 256 -c "$archive.sha256"
+unzip "$archive"
 ./yabuild/bin/yabuild --help
 ```
 

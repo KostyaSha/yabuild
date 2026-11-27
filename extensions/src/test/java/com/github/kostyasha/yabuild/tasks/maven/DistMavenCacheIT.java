@@ -74,7 +74,7 @@ class DistMavenCacheIT {
     private static Path copySources(Path source, Path destination) throws IOException {
         Files.createDirectory(destination);
         for (String file : List.of("yabuild_project.kts", "yabuild_module.kts", "libs.versions.toml",
-                "runtime-deps.lock", "test-deps.lock", "README.md", "LICENSE")) {
+                "runtime-deps.lock", "test-deps.lock", "README.md", "LICENSE", "VERSION")) {
             Files.copy(source.resolve(file), destination.resolve(file));
         }
         copyTree(source.resolve("docs"), destination.resolve("docs"));
@@ -126,17 +126,19 @@ class DistMavenCacheIT {
         }
 
         Path dist = project.resolve("target/yabuild/dist");
+        String version = Files.readString(project.resolve("VERSION")).trim();
+        String binaryName = "yabuild-" + version + "-bin.zip";
         try (var files = Files.list(dist)) {
             assertThat(files.map(path -> path.getFileName().toString()).toList()).contains(
-                    "yabuild-bin.zip", "yabuild-bin.zip.sha256", "yabuild-docs.zip");
+                    binaryName, binaryName + ".sha256", "yabuild-docs.zip");
         }
-        Path binaryZip = dist.resolve("yabuild-bin.zip");
+        Path binaryZip = dist.resolve(binaryName);
         try (var archive = new ZipFile(binaryZip.toFile()); var bytes = Files.newInputStream(binaryZip)) {
             assertThat(archive.stream().map(entry -> entry.getName()).toList()).contains(
                     "yabuild/bin/yabuild", "yabuild/bin/yabuild.cmd", "yabuild/lib/core.jar", "yabuild/lib/extensions.jar",
                     "yabuild/lib/groovy-dsl.jar", "yabuild/lib/kotlin-dsl.jar", "yabuild/lib/test-runner.jar");
-            assertThat(Files.readString(dist.resolve("yabuild-bin.zip.sha256")))
-                    .isEqualTo(DigestUtils.sha256Hex(bytes) + "  yabuild-bin.zip\n");
+            assertThat(Files.readString(dist.resolve(binaryName + ".sha256")))
+                    .isEqualTo(DigestUtils.sha256Hex(bytes) + "  " + binaryName + "\n");
         }
         return Files.readAllLines(log);
     }

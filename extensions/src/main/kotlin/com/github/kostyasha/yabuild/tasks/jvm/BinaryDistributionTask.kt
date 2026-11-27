@@ -22,6 +22,7 @@ fun TasksDsl.binaryDistribution(name: String, configure: BinaryDistributionSpec.
 class BinaryDistributionSpec(task: TaskInstance) : TaskSpec(task) {
     var from: Any? by input(BinaryDistributionTask::from, null)
     var libraries: Any? by input(BinaryDistributionTask::libraries, null)
+    var version by input(BinaryDistributionTask::version, null)
 
     fun file(path: String): File = checkNotNull(taskInstance.module).file(path)
 }
@@ -34,6 +35,9 @@ class BinaryDistributionTask : AbstractTask() {
     @Input
     lateinit var libraries: ProductsProvider
 
+    @Input(required = false)
+    var version: String? = null
+
     @Output
     lateinit var out: List<Product>
 
@@ -43,7 +47,8 @@ class BinaryDistributionTask : AbstractTask() {
         } == true
 
     override fun doBuild() {
-        val zip = file("yabuild-bin.zip")
+        val archiveName = version?.let { "yabuild-$it-bin.zip" } ?: "yabuild-bin.zip"
+        val zip = file(archiveName)
         val files = from.get() + libraries.get().map { Product.newProduct(it.srcFile, "lib/${it.dst}") }
         ZipArchiveOutputStream(zip).use { archive ->
             for (product in files.sortedBy { it.dst }) {
