@@ -10,23 +10,25 @@ import com.intellij.execution.configurations.RunProfileState;
 import com.intellij.execution.process.ProcessHandler;
 import com.intellij.execution.runners.ExecutionEnvironment;
 import com.intellij.icons.AllIcons;
-import com.intellij.openapi.application.ApplicationManager;
-import com.intellij.openapi.progress.ProcessCanceledException;
+import com.intellij.openapi.project.Project;
 import com.intellij.psi.search.GlobalSearchScope;
 import org.jetbrains.annotations.NotNull;
 
 import javax.swing.Icon;
-import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 
-record TaskDebugProfile(Path directory, String task, Integer jobs, boolean explain, List<String> alwaysRun,
-                        com.intellij.openapi.project.Project project,
-                        BuildSession.TaskActions actions)
+record TaskDebugProfile(Path directory, String name, List<String> tasks, Integer jobs, boolean explain, List<String> alwaysRun,
+                        Project project, BuildSession.TaskActions actions, BuildProcess.RunOptions options)
         implements ModuleRunProfile {
+    TaskDebugProfile(Path directory, String task, Integer jobs, boolean explain, List<String> alwaysRun,
+                     Project project, BuildSession.TaskActions actions) {
+        this(directory, "YABuild " + task, List.of(task), jobs, explain, alwaysRun, project, actions, BuildProcess.RunOptions.DEFAULT);
+    }
+
     @Override
     public String getName() {
-        return "YABuild " + task;
+        return name;
     }
 
     @Override
@@ -66,26 +68,8 @@ record TaskDebugProfile(Path directory, String task, Integer jobs, boolean expla
         protected @NotNull ProcessHandler startProcess() throws ExecutionException {
             String agent = "-agentlib:jdwp=transport=dt_socket,server=n,suspend=y,address=127.0.0.1:"
                     + connection.getApplicationAddress();
-            var session = new BuildSession(project, directory, getName(), false, actions);
-            BuildProcess build;
-            try {
-                build = BuildProcess.create(directory, task, jobs, explain, session, agent, List.of(), alwaysRun, null);
-            } catch (IOException | ExecutionException e) {
-                session.abort(e.toString());
-                throw new ExecutionException(e);
-            }
-
-            // The debugger owns startNotify. Drain structured events independently for Build View.
-            ApplicationManager.getApplication().executeOnPooledThread(() -> {
-                try (build) {
-                    build.await(project::isDisposed);
-                } catch (ProcessCanceledException e) {
-                    session.abort(null);
-                } catch (Exception e) {
-                    session.abort(e.toString());
-                }
-            });
-            return build.process;
+            return BuildProcess.startInIde(project, directory, name, tasks, jobs, explain, alwaysRun,
+                    actions, options.withVmOption(agent));
         }
     }
 }

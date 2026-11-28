@@ -1,5 +1,7 @@
 package com.github.kostyasha.yabuild.idea;
 
+import com.intellij.execution.ExecutionException;
+import com.intellij.execution.configuration.EnvironmentVariablesData;
 import com.intellij.execution.configurations.GeneralCommandLine;
 import com.intellij.execution.process.KillableProcessHandler;
 import com.intellij.execution.process.ProcessEvent;
@@ -7,12 +9,13 @@ import com.intellij.execution.process.ProcessHandler;
 import com.intellij.execution.process.ProcessListener;
 import com.intellij.execution.process.ProcessOutputType;
 import com.intellij.ide.plugins.PluginManagerCore;
+import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.extensions.PluginId;
 import com.intellij.openapi.progress.ProcessCanceledException;
 import com.intellij.openapi.progress.ProgressManager;
+import com.intellij.openapi.project.Project;
 import com.intellij.openapi.util.Key;
 import com.intellij.openapi.util.SystemInfo;
-import com.intellij.util.EnvironmentUtil;
 import org.jetbrains.annotations.NotNull;
 
 import java.io.ByteArrayOutputStream;
@@ -22,12 +25,24 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.function.BooleanSupplier;
+import java.util.stream.Collectors;
 
 final class BuildProcess implements AutoCloseable {
     static final String WRAPPER_NAME = SystemInfo.isWindows ? "yabuildw.cmd" : "yabuildw";
+
+    record RunOptions(String javaHome, List<String> vmOptions, List<String> arguments, EnvironmentVariablesData environment) {
+        static final RunOptions DEFAULT = new RunOptions(null, List.of(), List.of(), EnvironmentVariablesData.DEFAULT);
+
+        RunOptions withVmOption(String option) {
+            var options = new ArrayList<>(vmOptions);
+            options.add(option);
+            return new RunOptions(javaHome, List.copyOf(options), arguments, environment);
+        }
+    }
 
     final KillableProcessHandler process;
     private final Path file;
@@ -41,24 +56,20 @@ final class BuildProcess implements AutoCloseable {
         this.loading = loading;
     }
 
-    static BuildProcess create(Path directory, String task, Integer jobs, boolean explain, BuildSession session, String vmOption,
+    static BuildProcess create(Path directory, String task, Integer jobs, boolean explain, BuildSession session,
                                List<String> rerun, List<String> alwaysRun, String testId)
-            throws IOException, com.intellij.execution.ExecutionException {
+            throws IOException, ExecutionException {
+        return create(directory, task == null ? List.of() : List.of(task), jobs, explain, session,
+                rerun, alwaysRun, testId, RunOptions.DEFAULT);
+    }
+
+    private static BuildProcess create(Path directory, List<String> tasks, Integer jobs, boolean explain, BuildSession session,
+                                       List<String> rerun, List<String> alwaysRun, String testId, RunOptions options)
+            throws IOException, ExecutionException {
         Path file = Files.createTempFile("yabuild-events-", ".jsonl");
         try {
-            boolean loading = task == null && rerun.isEmpty();
-            var command = launcher(directory, vmOption)
-                    .withParameters(loading ? "list" : "build", "-p", directory.toString(), "--events-file", file.toString());
-            if (!loading) {
-                if (jobs != null) command.addParameters("-j", jobs.toString());
-                if (explain) command.addParameter("--explain");
-                var forced = new LinkedHashSet<>(alwaysRun);
-                forced.addAll(rerun);
-                if (!forced.isEmpty()) command.addParameters("--always-run", String.join(",", forced));
-            }
-            if (testId != null) command.addParameters("--test-id", testId);
-            rerun.forEach(command::addParameter);
-            if (task != null) command.addParameter(task);
+            boolean loading = tasks.isEmpty() && rerun.isEmpty();
+            var command = buildCommand(directory, file, tasks, jobs, explain, rerun, alwaysRun, testId, options);
             var process = new KillableProcessHandler(command);
             process.addProcessListener(new ProcessListener() {
                 @Override
@@ -70,44 +81,103 @@ final class BuildProcess implements AutoCloseable {
             });
             session.bindProcess(process);
             return new BuildProcess(process, file, session, loading);
-        } catch (IOException | com.intellij.execution.ExecutionException | RuntimeException e) {
+        } catch (IOException | ExecutionException | RuntimeException e) {
             Files.deleteIfExists(file);
             throw e;
         }
     }
 
-    private static GeneralCommandLine launcher(Path directory, String vmOption) throws IOException {
-        return launcher(directory, vmOption, true);
+    private static GeneralCommandLine buildCommand(Path directory, Path file, List<String> tasks, Integer jobs, boolean explain,
+                                                   List<String> rerun, List<String> alwaysRun, String testId, RunOptions options)
+            throws IOException {
+        boolean loading = tasks.isEmpty() && rerun.isEmpty();
+        var command = configuredLauncher(directory, options, true)
+                .withParameters(loading ? "list" : "build", "-p", directory.toString(), "--events-file", file.toString());
+        if (!loading) {
+            if (jobs != null) command.addParameters("-j", jobs.toString());
+            if (explain) command.addParameter("--explain");
+            var forced = new LinkedHashSet<>(alwaysRun);
+            forced.addAll(rerun);
+            if (!forced.isEmpty()) command.addParameters("--always-run", String.join(",", forced));
+        }
+        if (testId != null) command.addParameters("--test-id", testId);
+        command.addParameters(options.arguments());
+        command.addParameters(rerun);
+        command.addParameters(tasks);
+        return command;
+    }
+
+    static ProcessHandler startInIde(Project project, Path directory, String title, List<String> tasks,
+                                     Integer jobs, boolean explain, List<String> alwaysRun,
+                                     BuildSession.TaskActions actions, RunOptions options) throws ExecutionException {
+        var session = new BuildSession(project, directory, title, false, actions);
+        BuildProcess build;
+        try {
+            build = create(directory, tasks, jobs, explain, session, List.of(), alwaysRun, null, options);
+        } catch (IOException | ExecutionException | RuntimeException e) {
+            session.abort(e.toString());
+            throw new ExecutionException(e);
+        }
+
+        // The IDEA runner calls startNotify. Consume structured build events separately from the Run console.
+        ApplicationManager.getApplication().executeOnPooledThread(() -> {
+            try (build) {
+                build.await(project::isDisposed);
+            } catch (ProcessCanceledException e) {
+                session.abort(null);
+            } catch (Exception e) {
+                session.abort(e.toString());
+            }
+        });
+        return build.process;
     }
 
     static GeneralCommandLine launcher(Path directory, String vmOption, boolean useWrapper) throws IOException {
+        var options = vmOption == null ? RunOptions.DEFAULT : RunOptions.DEFAULT.withVmOption(vmOption);
+        return configuredLauncher(directory, options, useWrapper);
+    }
+
+    private static GeneralCommandLine configuredLauncher(Path directory, RunOptions options, boolean useWrapper) throws IOException {
         var command = new GeneralCommandLine().withWorkingDirectory(directory).withCharset(StandardCharsets.UTF_8);
+        options.environment().configureCommandLine(command, true);
+        if (options.javaHome() != null) command.withEnvironment("JAVA_HOME", options.javaHome());
+
         Path wrapper = directory.resolve(WRAPPER_NAME);
-        var plugin = PluginManagerCore.getPlugin(PluginId.getId("com.github.kostyasha.yabuild"));
-        Path cli = plugin.getPluginPath().resolve("cli/yabuild.jar");
         if (useWrapper && Files.isRegularFile(wrapper)) {
             if (!SystemInfo.isWindows && !Files.isExecutable(wrapper)) {
                 throw new IOException("YABuild wrapper is not executable: " + wrapper);
             }
             command.setExePath(wrapper.toString());
-            command.withEnvironment("YABUILD_WRAPPER_FALLBACK_JAR", cli.toString());
-            if (vmOption != null) {
+            command.withEnvironment("YABUILD_WRAPPER_FALLBACK_JAR", bundledCli().toString());
+            if (!options.vmOptions().isEmpty()) {
                 String inherited = command.getEffectiveEnvironment().get("JDK_JAVA_OPTIONS");
-                command.withEnvironment("JDK_JAVA_OPTIONS", inherited == null ? vmOption : inherited + " " + vmOption);
+                String vmOptions = options.vmOptions().stream().map(BuildProcess::quoteJavaOption).collect(Collectors.joining(" "));
+                command.withEnvironment("JDK_JAVA_OPTIONS", inherited == null ? vmOptions : inherited + " " + vmOptions);
             }
             return command;
         }
 
-        String jdk = EnvironmentUtil.getEnvironmentMap().get("JAVA_HOME");
+        Path cli = bundledCli();
+        String jdk = command.getEffectiveEnvironment().get("JAVA_HOME");
         String java = SystemInfo.isWindows ? "java.exe" : "java";
         command.setExePath(jdk == null || jdk.isBlank() ? java : Path.of(jdk, "bin", java).toString());
-        if (vmOption != null) command.addParameter(vmOption);
+        command.addParameters(options.vmOptions());
         String extraClasspath = command.getEffectiveEnvironment().get("YABUILD_CLASSPATH");
         if (!useWrapper && extraClasspath != null && !extraClasspath.isBlank()) {
             return command.withParameters("-cp", cli + File.pathSeparator + extraClasspath,
                     "com.github.kostyasha.yabuild.commands.CLI");
         }
         return command.withParameters("-jar", cli.toString());
+    }
+
+    private static String quoteJavaOption(String option) {
+        // The Java launcher concatenates adjacent quoted segments and does not escape quotes with backslashes.
+        return "\"" + option.replace("\"", "\"'\"'\"") + "\"";
+    }
+
+    static Path bundledCli() {
+        var plugin = PluginManagerCore.getPlugin(PluginId.getId("com.github.kostyasha.yabuild"));
+        return plugin.getPluginPath().resolve("cli/yabuild.jar");
     }
 
     List<String> await(BooleanSupplier disposed) throws IOException {

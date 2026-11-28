@@ -24,6 +24,15 @@ final class TaskTree extends Tree {
             IconLoader.getIcon("/icons/always-run.svg", TaskTree.class));
     private Set<String> alwaysRun = Set.of();
 
+    private enum Section {
+        TASKS;
+
+        @Override
+        public String toString() {
+            return "Tasks";
+        }
+    }
+
     private record TaskItem(String fullPath) {
         @Override
         public String toString() {
@@ -46,6 +55,8 @@ final class TaskTree extends Tree {
                 append(item.toString());
                 if (item instanceof TaskItem task) {
                     setIcon(alwaysRun.contains(task.fullPath()) ? ALWAYS_RUN_ICON : AllIcons.Actions.Compile);
+                } else if (item instanceof Section) {
+                    setIcon(AllIcons.Nodes.Folder);
                 } else {
                     setIcon(node.isRoot() ? AllIcons.Nodes.Project : MODULE_ICON);
                 }
@@ -76,6 +87,7 @@ final class TaskTree extends Tree {
         Path name = directory.getFileName();
         var root = new DefaultMutableTreeNode(name == null ? directory.toString() : name.toString());
         var modules = new HashMap<String, DefaultMutableTreeNode>();
+        var taskGroups = new HashMap<DefaultMutableTreeNode, DefaultMutableTreeNode>();
         TreePath selection = null;
         for (String path : paths) {
             var parent = root;
@@ -93,12 +105,19 @@ final class TaskTree extends Tree {
                     parent = module;
                 }
             }
+            var group = taskGroups.computeIfAbsent(parent, module -> {
+                var section = new DefaultMutableTreeNode(Section.TASKS);
+                module.insert(section, 0);
+                return section;
+            });
             var leaf = new DefaultMutableTreeNode(new TaskItem(path), false);
-            parent.add(leaf);
+            group.add(leaf);
             if (path.equals(previous)) selection = new TreePath(leaf.getPath());
         }
         setModel(new DefaultTreeModel(root, true));
         expandRow(0);
+        var rootTasks = taskGroups.get(root);
+        if (rootTasks != null) expandPath(new TreePath(rootTasks.getPath()));
         if (selection != null) {
             setSelectionPath(selection);
             scrollPathToVisible(selection);

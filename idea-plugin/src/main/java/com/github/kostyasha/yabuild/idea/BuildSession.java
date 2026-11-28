@@ -81,15 +81,15 @@ final class BuildSession {
         descriptor.withProcessHandler(stopHandler, null);
         descriptor.withExecutionFilter(new BuildDeclarationFilter(project, directory));
         // IDEA includes restart actions in the Build popup even with multiple rows selected.
-        descriptor.withRestartAction(forceRerun(actions, null));
+        if (actions != null) descriptor.withRestartAction(forceRerun(actions, null));
         descriptor.withContextAction(node -> {
-            if (node != null && node.getResult() instanceof BuildTestTree.SelectableResult test) {
+            if (actions != null && node != null && node.getResult() instanceof BuildTestTree.SelectableResult test) {
                 return new DefaultActionGroup(rerunTest(actions, test.selection()));
             }
             String path = taskPath(node);
             if (path == null) return ActionGroup.EMPTY_GROUP;
-            var group = actions.forTask(directory, path);
-            group.add(forceRerun(actions, path));
+            var group = actions == null ? new DefaultActionGroup() : actions.forTask(directory, path);
+            if (actions != null) group.add(forceRerun(actions, path));
             var source = declarations.get(path);
             if (source != null) {
                 group.add(DumbAwareAction.create("Go to Declaration", AllIcons.Actions.EditSource, event -> {

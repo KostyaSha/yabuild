@@ -1,5 +1,8 @@
 package com.github.kostyasha.yabuild.idea;
 
+import com.intellij.execution.RunManager;
+import com.intellij.execution.configurations.ConfigurationTypeUtil;
+import com.intellij.execution.impl.RunDialog;
 import com.intellij.execution.ExecutionException;
 import com.intellij.execution.executors.DefaultDebugExecutor;
 import com.intellij.execution.process.ProcessEvent;
@@ -130,7 +133,10 @@ public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
                     }
                 }
             });
-            PopupHandler.installPopupMenu(tasks, new DefaultActionGroup(run, debug, inspect, declarationAction(),
+            var createConfiguration = action("Create Run Configuration…", "Save a run configuration for the selected task",
+                    AllIcons.General.Settings, () -> tasks.selectedTask() != null && directory != null,
+                    this::createRunConfiguration);
+            PopupHandler.installPopupMenu(tasks, new DefaultActionGroup(run, debug, createConfiguration, inspect, declarationAction(),
                     alwaysRunAction(() -> directory, tasks::selectedTask)), "YABuild.TaskPopup");
             showDirectory();
             watchDirectory();
@@ -209,6 +215,20 @@ public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
         private AnAction taskAction(String name, Icon icon, boolean debug) {
             return action(name, name + " selected task", icon,
                     () -> tasks.selectedTask() != null, () -> executeSelected(debug));
+        }
+
+        private void createRunConfiguration() {
+            String task = tasks.selectedTask();
+            if (directory == null || task == null) return;
+            var type = ConfigurationTypeUtil.findConfigurationType(YabuildRunConfigurationType.class);
+            var manager = RunManager.getInstance(project);
+            String name = manager.suggestUniqueName("YABuild " + task, type);
+            var settings = manager.createConfiguration(name, type);
+            ((YabuildRunConfiguration) settings.getConfiguration()).setTarget(directory, task);
+            if (RunDialog.editConfiguration(project, settings, "Create YABuild Run Configuration")) {
+                manager.addConfiguration(settings);
+                manager.setSelectedConfiguration(settings);
+            }
         }
 
         private AnAction inspectAction(Supplier<Path> root, Supplier<String> task) {
@@ -428,7 +448,7 @@ public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
                 @Override
                 public void run(@NotNull ProgressIndicator indicator) {
                     var session = new BuildSession(project, root, title, loading, TaskPanel.this);
-                    try (var build = BuildProcess.create(root, task, workerLimit, explain, session, null, rerun, alwaysRun,
+                    try (var build = BuildProcess.create(root, task, workerLimit, explain, session, rerun, alwaysRun,
                             test == null ? null : test.id())) {
                         build.process.startNotify();
                         paths = build.await(() -> disposed || project.isDisposed());

@@ -6,7 +6,7 @@ When the selected root of a trusted project contains an executable `yabuildw` (`
 
 When working on the YABuild repository itself, the wrapper uses `target/yabuild/cli/yabuild.jar` when available. Refresh it with `./yabuildw build //:cli` or build `//idea-plugin:dist`. On a clean checkout, the terminal wrapper downloads the pinned YABuild 0.1.1 distribution. IDEA supplies its bundled CLI as a fallback when the plugin supports top-level Kotlin project configuration. Set `YABUILD_BOOTSTRAP=1` to force the pinned release.
 
-Open **View → Tool Windows → YABuild**. Click the **Sync** icon on the top toolbar to evaluate the open project's configuration and show its task tree. The selected project folder is the root. Root-module tasks appear directly below it, and submodule tasks are grouped by module path. **Choose folder…** loads a different YABuild root, including an example project inside a larger repository. IDEA remembers that directory for the project. Both actions evaluate the configuration scripts of the selected project.
+Open **View → Tool Windows → YABuild**. Click the **Sync** icon on the top toolbar to evaluate the open project's configuration and show its task tree. The selected project folder is the root. The root and submodules each have a **Tasks** group for their own tasks. **Choose folder…** loads a different YABuild root, including an example project inside a larger repository. IDEA remembers that directory for the project. Both actions evaluate the configuration scripts of the selected project.
 
 Toggle **Auto Sync** next to **Sync** to load tasks immediately and refresh the task tree and editor gutter when the wrapper or Groovy or Kotlin scripts (`*.groovy`, `*.kts`) change under the selected root. IDEA remembers the toggle for each project. It defaults to off. Edits made during a run or debug session are grouped into a refresh after the session finishes.
 
@@ -25,6 +25,20 @@ When a YABuild task starts JUnit, expand that task in **Build** to see its test 
 After a build finishes, right-click an individual test in **Build** and choose **Rerun Test**. YABuild runs the test with the current sources and shows its output in a new build. Build dependencies use their normal cache checks. If you use a wrapper, its CLI must support `build --test-id ID //module:task`.
 
 After loading the task list, click ▶ in the editor gutter next to a Groovy or Kotlin task declaration to choose **Run** or **Debug** with the current **Jobs** setting. The menu also works in included scripts. If one line registers several tasks, each task has its own pair of actions labeled with its full path. With **Auto Sync** off, click **Sync** after editing a script to refresh its buttons.
+
+## Saved run configurations
+
+Choose **Run → Edit Configurations → + → YABuild**, or right-click a task under
+**Tasks** and choose **Create Run Configuration…** to prefill its project folder
+and task path. A configuration can run several tasks, for example
+`//core:jar //:test`. **CLI arguments** are passed to `yabuild build`. For example,
+`--jobs 4 --explain` sets the worker limit and shows cache diagnostics. With a CLI
+that supports `--input`, you can also pass `--input "//core:someTask.message=hello world"`.
+
+Select a **JDK** for the YABuild JVM or use the project SDK. If the project has
+no SDK, YABuild uses `JAVA_HOME` or the `java` on the command path. **VM options**
+and **Environment variables** apply to this launch. Start a saved configuration
+with IDEA's **Run** or **Debug**. The **Build** window shows structured task output.
 
 ## Edit YABuild scripts
 
