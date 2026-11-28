@@ -10,12 +10,9 @@ or expose a shared configuration object through a module plugin.
 Register the implementation in `yabuild_project.kts`.
 
 ```kotlin
-import com.github.kostyasha.yabuild.dsl.kts.YabuildDsl.project
 import com.github.kostyasha.yabuild.plugins.clean.CleanProjectPlugin
 
-project {
-    services { apply(CleanProjectPlugin::class.java).named("clean") }
-}
+services { apply(CleanProjectPlugin::class.java).named("clean") }
 ```
 
 The same registration in `yabuild_project.groovy` uses

@@ -67,13 +67,10 @@ tasks.register("deps", MavenRepoTask) {
 Enable the same service in `yabuild_project.kts`.
 
 ```kotlin
-import com.github.kostyasha.yabuild.dsl.kts.YabuildDsl.project
 import com.github.kostyasha.yabuild.plugins.toml.TomlCatalogProjectPlugin
 
-project {
-    services {
-        apply(TomlCatalogProjectPlugin::class.java)
-    }
+services {
+    apply(TomlCatalogProjectPlugin::class.java)
 }
 ```
 

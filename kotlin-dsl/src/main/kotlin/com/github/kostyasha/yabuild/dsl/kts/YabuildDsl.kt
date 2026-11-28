@@ -22,17 +22,10 @@ private val scriptCaller = StackWalker.getInstance(StackWalker.Option.RETAIN_CLA
 object YabuildDsl {
     private val currentModule = ThreadLocal<ModuleDsl>()
 
-    private val currentProject = ThreadLocal<ProjectSpec>()
-
-    internal fun runProjectScript(file: File, project: Project, host: KotlinScriptHost) =
-        evaluate(file, currentProject, ProjectSpec()) {
-            host.evaluate(file, project)
-        }
-
-    @JvmStatic
-    fun project(action: ProjectDsl.() -> Unit) {
-        val model = checkNotNull(currentProject.get()) { "project { } requires a YABuild project script" }
-        ProjectDsl(model).action()
+    internal fun runProjectScript(file: File, project: Project, host: KotlinScriptHost): ProjectSpec = evaluate(file) {
+        val model = ProjectSpec()
+        host.evaluate(file, project, ProjectDsl(model))
+        model
     }
 
     @JvmStatic
@@ -41,22 +34,22 @@ object YabuildDsl {
 
     internal fun runModuleScript(
         scriptFile: File, module: Module, modulesSpecLoader: ModulesSpecLoader, host: KotlinScriptHost
-    ): ModuleSpec =
-        evaluate(scriptFile, currentModule, ModuleDsl(module, modulesSpecLoader, scriptFile)) { moduleDsl ->
-            host.evaluate(scriptFile, module.project, moduleDsl)
-        }.moduleSpec
-
-    private fun <T> evaluate(file: File, scope: ThreadLocal<T>, model: T, run: (T) -> Unit): T {
-        val previous = scope.get()
-        scope.set(model)
+    ): ModuleSpec = evaluate(scriptFile) {
+        val moduleDsl = ModuleDsl(module, modulesSpecLoader, scriptFile)
+        val previous = currentModule.get()
+        currentModule.set(moduleDsl)
         try {
-            run(model)
-            return model
-        } catch (e: Exception) {
-            throw YABuildException("Failed to load Kotlin configuration '${file.absolutePath}'", e)
+            host.evaluate(scriptFile, module.project, moduleDsl)
+            moduleDsl.moduleSpec
         } finally {
-            if (previous == null) scope.remove() else scope.set(previous)
+            if (previous == null) currentModule.remove() else currentModule.set(previous)
         }
+    }
+
+    private inline fun <T> evaluate(file: File, run: () -> T): T = try {
+        run()
+    } catch (e: Exception) {
+        throw YABuildException("Failed to load Kotlin configuration '${file.absolutePath}'", e)
     }
 
     @JvmStatic

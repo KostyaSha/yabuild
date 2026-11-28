@@ -57,14 +57,11 @@ JDK_JAVA_OPTIONS=-Dyabuild.feature.ignoreMatchingMtime=true ./yabuildw build //c
 
 ## Kotlin configuration
 
-With `kotlin-dsl` on the runtime classpath, a project can include modules in `yabuild_project.kts`.
+With `kotlin-dsl` on the runtime classpath, configure the project directly in `yabuild_project.kts`.
 
 ```kotlin
-import com.github.kostyasha.yabuild.dsl.kts.YabuildDsl.project
-
-project {
-    includeModule("app")
-}
+debug = false
+includeModule("app")
 ```
 
 Declare tasks directly in `app/yabuild_module.kts`. The script already has the module DSL in scope, including `tasks`, `include`, and `description`.

@@ -39,21 +39,22 @@ internal class KotlinScriptHost {
     // The configuration provider is scoped to one project load. Its classpath is shared by parallel modules.
     private val classpathDigests = ConcurrentHashMap<Path, String>()
 
-    fun evaluate(file: File, project: Project, module: ModuleDsl? = null) {
+    fun evaluate(file: File, project: Project, receiver: Any) {
         val classLoader = Thread.currentThread().contextClassLoader ?: YabuildDsl::class.java.classLoader
+        val receiverType = receiver::class
         val compilation = ScriptCompilationConfiguration {
-            if (module != null) implicitReceivers(ModuleDsl::class)
+            implicitReceivers(receiverType)
             jvm { dependenciesFromClassloader(classLoader = classLoader, wholeClasspath = true, unpackJarCollections = true) }
         }
         val evaluation = ScriptEvaluationConfiguration {
-            if (module != null) implicitReceivers(module)
+            implicitReceivers(receiver)
             jvm { baseClassLoader(classLoader) }
         }
         val script = FileScriptSource(file.absoluteFile.normalize())
         val cacheDirectory = project.file(Project.CONFIG_DIR_HOME).toPath().toAbsolutePath().normalize()
             .resolve("kotlin-scripts")
         val cacheFile = cacheAccess("fingerprint", cacheDirectory) {
-            cacheFile(cacheDirectory, script, compilation, module != null)
+            cacheFile(cacheDirectory, script, compilation, receiverType.java.name)
         }
         // Keep each evaluation independent, including executions that load `include` scripts recursively.
         val host = if (cacheFile == null) BasicJvmScriptingHost() else {
@@ -70,7 +71,7 @@ internal class KotlinScriptHost {
     }
 
     private fun cacheFile(
-        directory: Path, script: FileScriptSource, compilation: ScriptCompilationConfiguration, module: Boolean
+        directory: Path, script: FileScriptSource, compilation: ScriptCompilationConfiguration, receiverType: String
     ): Path? {
         val classpath = compilation[ScriptCompilationConfiguration.dependencies].orEmpty().flatMap { dependency ->
             if (dependency !is JvmDependency) return null
@@ -84,7 +85,7 @@ internal class KotlinScriptHost {
             add(KotlinCompilerVersion.VERSION)
             add(System.getProperty("java.home"))
             add(System.getProperty("java.runtime.version"))
-            add(if (module) ModuleDsl::class.java.name else "project")
+            add(receiverType)
             add(options.size.toString())
             addAll(options)
             add(classpath.size.toString())
