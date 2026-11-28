@@ -2,6 +2,7 @@ package com.github.kostyasha.yabuild.api
 
 import com.github.kostyasha.yabuild.api.AbstractTask.TaskArgBuilder
 import com.github.kostyasha.yabuild.api.io.Product
+import com.github.kostyasha.yabuild.api.io.ProductsProvider
 import com.github.kostyasha.yabuild.api.isolation.IsolationMode
 import com.github.kostyasha.yabuild.api.module.Module
 import com.github.kostyasha.yabuild.dsl.GroovySpec
@@ -311,6 +312,7 @@ abstract class AbstractTask : TaskParent {
             currentState!!.implementationClasses = implementationClasses
         }
 
+        val configuredInputs = taskName?.let { getModule().tasksPlugin.taskInstances[it]?.taskSpec?.getOtherProperties() }
         for (f in FieldUtils.getFieldsWithAnnotation(javaClass, Input::class.java)) {
             try {
                 val input = f.getAnnotation<Input>(Input::class.java)
@@ -323,6 +325,19 @@ abstract class AbstractTask : TaskParent {
                     // skip
                 } else {
                     currentState!!.putInput(f.getName(), value)
+                    if (value is ProductsProvider) {
+                        val configured = configuredInputs?.get(f.name)
+                        val tasks = when (configured) {
+                            is TaskInstance -> listOf(configured)
+                            is Collection<*> -> configured.filterIsInstance<TaskInstance>()
+                            else -> emptyList()
+                        }
+                        if (tasks.isNotEmpty()) {
+                            val paths = currentState!!.inputProductTasks ?: mutableMapOf<String, List<String>>()
+                                .also { currentState!!.inputProductTasks = it }
+                            paths[f.name] = tasks.map { it.fullPath }
+                        }
+                    }
                 }
             } catch (e: IllegalAccessException) {
                 throw IOException(e)
@@ -349,11 +364,9 @@ abstract class AbstractTask : TaskParent {
         previousState = null
     }
 
-    /**
-     * deletes after load.
-     */
+    /** Read the snapshot without changing the on-disk state. */
     @Throws(IOException::class)
-    private fun loadState(): TaskState? {
+    internal fun loadState(): TaskState? {
         val stateFile = file(Project.TASK_STATE_FILE)
         if (!stateFile.exists()) return null
         FileInputStream(stateFile).use { file ->

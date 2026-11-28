@@ -23,7 +23,7 @@ class FatJarTask : AbstractTask() {
     @Input(required = false)
     var mainClass: String? = null
 
-    @Input(required = false)
+    @Input(required = false, taskPaths = true)
     var moduleJars: List<String> = emptyList()
 
     @Input(required = false)

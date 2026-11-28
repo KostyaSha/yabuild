@@ -15,6 +15,8 @@ open class DirectoryProvider(parent: TaskParent, dir: String) : InputProvider<Fi
         this.dir = dir
     }
 
+    internal val savedPath: String get() = dir
+
     override fun get(): File? {
         return checkNotNull(parent).dir(dir)
     }

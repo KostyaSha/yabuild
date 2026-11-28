@@ -87,6 +87,7 @@ public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
                     () -> true, this::chooseFolder);
             AnAction run = taskAction("Run", AllIcons.Actions.Execute, false);
             AnAction debug = taskAction("Debug", AllIcons.Actions.StartDebugger, true);
+            AnAction inspect = inspectAction(() -> directory, tasks::selectedTask);
             AnAction importLayout = action("Apply Source Layout", "Apply YABuild source roots to IntelliJ modules",
                     AllIcons.Actions.EditSource, () -> directory != null && sourceLayout != null
                             && sourceLayout.canApply(project, directory), this::applySourceLayout);
@@ -94,6 +95,7 @@ public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
             group.addSeparator();
             group.add(run);
             group.add(debug);
+            group.add(inspect);
             toolbar = ActionManager.getInstance().createActionToolbar("YABuild.TasksToolbar", group, true);
             toolbar.setTargetComponent(tasks);
             var header = new JPanel(new BorderLayout());
@@ -128,7 +130,7 @@ public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
                     }
                 }
             });
-            PopupHandler.installPopupMenu(tasks, new DefaultActionGroup(run, debug, declarationAction(),
+            PopupHandler.installPopupMenu(tasks, new DefaultActionGroup(run, debug, inspect, declarationAction(),
                     alwaysRunAction(() -> directory, tasks::selectedTask)), "YABuild.TaskPopup");
             showDirectory();
             watchDirectory();
@@ -207,6 +209,20 @@ public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
         private AnAction taskAction(String name, Icon icon, boolean debug) {
             return action(name, name + " selected task", icon,
                     () -> tasks.selectedTask() != null, () -> executeSelected(debug));
+        }
+
+        private AnAction inspectAction(Supplier<Path> root, Supplier<String> task) {
+            return action("Inspect Saved State", "View the task's saved inputs and output", AllIcons.Actions.Find,
+                    () -> root.get() != null && task.get() != null, () -> {
+                        if (!TrustedProjects.isTrusted(project)) {
+                            status.setText("Trust this project in IDEA to inspect saved task state");
+                            return;
+                        }
+                        setBusy(true);
+                        TaskStateViewer.open(project, root.get(), task.get(), () -> disposed, () -> {
+                            if (!disposed) setBusy(false);
+                        });
+                    });
         }
 
         private AnAction action(String name, String description, Icon icon, BooleanSupplier available, Runnable perform) {
@@ -342,6 +358,7 @@ public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
                             () -> true, () -> execute(root, task, Mode.RUN)),
                     action("Debug '" + task + "'", "Debug this task", AllIcons.Actions.StartDebugger,
                             () -> true, () -> execute(root, task, Mode.DEBUG)),
+                    inspectAction(() -> root, () -> task),
                     alwaysRunAction(() -> root, () -> task));
         }
 

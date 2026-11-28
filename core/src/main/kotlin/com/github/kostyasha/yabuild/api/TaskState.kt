@@ -13,6 +13,7 @@ open class TaskState : Serializable {
     open var implementationStrategy: String? = null
 
     val inputs: MutableMap<String, Any?> = HashMap()
+    internal var inputProductTasks: MutableMap<String, List<String>>? = null
 
     open var output: Any? = null
 

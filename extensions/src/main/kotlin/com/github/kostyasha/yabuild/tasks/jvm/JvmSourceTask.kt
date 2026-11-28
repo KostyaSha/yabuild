@@ -16,7 +16,7 @@ abstract class JvmSourceTask : AbstractTask() {
     var sourceScope: String? = null
 
     /** Task paths that provide one or more JARs. Declare the same tasks as dependencies. */
-    @Input(required = false)
+    @Input(required = false, taskPaths = true)
     var moduleJars: List<String> = emptyList()
 
     @Input(required = false)
@@ -33,7 +33,7 @@ abstract class JvmSourceTask : AbstractTask() {
     var kotlinCompilerClasspath: List<String> = emptyList()
 
     /** Task paths providing compiler JARs. Declare the same tasks as dependencies. */
-    @Input(required = false)
+    @Input(required = false, taskPaths = true)
     var kotlinCompilerJars: List<String> = emptyList()
 
     @Input(required = false)

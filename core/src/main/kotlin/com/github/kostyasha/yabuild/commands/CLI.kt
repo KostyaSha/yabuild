@@ -10,7 +10,10 @@ import picocli.CommandLine
 import picocli.CommandLine.Command
 import kotlin.system.exitProcess
 
-@Command(subcommands = [BuildCmd::class, ListTasksCmd::class, GraphCmd::class], mixinStandardHelpOptions = true)
+@Command(
+    subcommands = [BuildCmd::class, ListTasksCmd::class, GraphCmd::class, TaskStateCmd::class],
+    mixinStandardHelpOptions = true
+)
 open class CLI {
     companion object {
         @JvmStatic

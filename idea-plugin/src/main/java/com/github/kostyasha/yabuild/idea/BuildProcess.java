@@ -16,6 +16,7 @@ import com.intellij.util.EnvironmentUtil;
 import org.jetbrains.annotations.NotNull;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -76,11 +77,15 @@ final class BuildProcess implements AutoCloseable {
     }
 
     private static GeneralCommandLine launcher(Path directory, String vmOption) throws IOException {
+        return launcher(directory, vmOption, true);
+    }
+
+    static GeneralCommandLine launcher(Path directory, String vmOption, boolean useWrapper) throws IOException {
         var command = new GeneralCommandLine().withWorkingDirectory(directory).withCharset(StandardCharsets.UTF_8);
         Path wrapper = directory.resolve(WRAPPER_NAME);
         var plugin = PluginManagerCore.getPlugin(PluginId.getId("com.github.kostyasha.yabuild"));
         Path cli = plugin.getPluginPath().resolve("cli/yabuild.jar");
-        if (Files.isRegularFile(wrapper)) {
+        if (useWrapper && Files.isRegularFile(wrapper)) {
             if (!SystemInfo.isWindows && !Files.isExecutable(wrapper)) {
                 throw new IOException("YABuild wrapper is not executable: " + wrapper);
             }
@@ -97,6 +102,11 @@ final class BuildProcess implements AutoCloseable {
         String java = SystemInfo.isWindows ? "java.exe" : "java";
         command.setExePath(jdk == null || jdk.isBlank() ? java : Path.of(jdk, "bin", java).toString());
         if (vmOption != null) command.addParameter(vmOption);
+        String extraClasspath = command.getEffectiveEnvironment().get("YABUILD_CLASSPATH");
+        if (!useWrapper && extraClasspath != null && !extraClasspath.isBlank()) {
+            return command.withParameters("-cp", cli + File.pathSeparator + extraClasspath,
+                    "com.github.kostyasha.yabuild.commands.CLI");
+        }
         return command.withParameters("-jar", cli.toString());
     }
 

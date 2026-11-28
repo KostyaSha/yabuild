@@ -27,5 +27,7 @@ annotation class Input(
      * Forbids field serialization as a task state.
      * I.e. for passwords.
      */
-    val serializable: Boolean = true
+    val serializable: Boolean = true,
+    /** The input contains task paths whose outputs supply products to this task. */
+    val taskPaths: Boolean = false
 )
