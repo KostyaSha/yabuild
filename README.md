@@ -34,7 +34,7 @@ YABuild is a proof-of-concept build tool for composing incremental task pipeline
   Editor links jump to task declarations, including in scripts loaded with `include`.
 - Incremental builds track [task implementation changes](docs/task-versioning.md). Use [`--explain` and `--always-run`](docs/build-explain.md) to inspect decisions and force selected tasks to run.
 - The CLI provides `build`, `list`, and [`graph`](docs/getting-started.md#inspect-a-task-graph), with [per-task output and progress](docs/build-output.md) and diagnostics that show the task's declaration.
-- Built-in tasks cover [Java and Kotlin compilation, JAR packaging, and JUnit tests](docs/readme.md#java-module-plugin), ZIP archives, and file synchronization.
+- Built-in tasks cover [Java and Kotlin compilation, JAR packaging, and JUnit tests](docs/plugins/module.md#java-module-plugin), ZIP archives, and file synchronization.
 - The [self-build](docs/getting-started.md#build-yabuild-with-yabuild) packages YABuild with `//:dist` using locked runtime and test dependencies. `//:update-dependency-locks` refreshes both locks from the catalog.
 
 ## Quick start
@@ -50,4 +50,5 @@ From the repository root with JDK 17 or later, run the sample with the project w
 - [Getting started](docs/getting-started.md)
 - [Project structure and DSL examples](docs/readme.md)
 - [Module and task reference](docs/modules/readme.md#task-inputs-and-outputs)
+- [Project, module, and command plugins](docs/plugins/readme.md)
 - [Known limitations and roadmap](docs/roadmap.md)

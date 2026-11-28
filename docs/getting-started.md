@@ -107,14 +107,8 @@ Use a separate invocation to clean project state.
 ./yabuildw build //:cleanAll
 ```
 
-The `clean` project plugin registers `clean` in each module and `cleanAll`
-in the project root. Each `clean` clears its module's `.yabuild` directory.
-`//:clean` clears the root directory, which also contains compiled Kotlin
-scripts. The next build recreates the caches.
-
-Enable the plugin in another project's `yabuild_project.kts` by adding
-`apply(CleanProjectPlugin::class.java).named("clean")` to `services { … }`.
-Import `com.github.kostyasha.yabuild.plugins.clean.CleanProjectPlugin`.
+See the [clean project plugin](plugins/project.md#clean) for the cleanup
+scope and setup in other projects.
 
 ### Refresh dependency locks
 

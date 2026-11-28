@@ -22,7 +22,10 @@ open class CLI {
         val commandLine: CommandLine
             get() {
                 val cli = CommandLine(CLI())
-                for (type in ExtensionFinder.findExtensions(YABuildCmd::class.java)) {
+                @Suppress("DEPRECATION")
+                val commands = ExtensionFinder.findExtensions(CmdPlugin::class.java) +
+                    ExtensionFinder.findExtensions(YABuildCmd::class.java)
+                for (type in commands) {
                     try {
                         cli.addSubcommand(type.getAnnotation(Command::class.java).name, type.getDeclaredConstructor().newInstance())
                     } catch (e: ReflectiveOperationException) {

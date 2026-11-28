@@ -2,10 +2,7 @@ package com.github.kostyasha.yabuild.commands
 
 import com.github.kostyasha.yabuild.api.Extension
 
-/**
- * Just a marker interface.
- * Inherited classes will be added to CLI.
- * Allows to contribute additional commands.
- */
+/** Compatibility interface for existing command plugins. */
 @Extension
-interface YABuildCmd
+@Deprecated("Use CmdPlugin", ReplaceWith("CmdPlugin"))
+interface YABuildCmd : CmdPlugin
