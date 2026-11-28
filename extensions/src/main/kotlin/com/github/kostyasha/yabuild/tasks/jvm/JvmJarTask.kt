@@ -69,8 +69,9 @@ class JvmJarTask : JvmSourceTask() {
             products = buildList {
                 fun record(kind: String, file: File) {
                     val path = file.absoluteFile.normalize()
-                    val fingerprint = fingerprints.getOrPut(path) { Product.newProduct(path).fingerprint() }
-                    add(Product.newProduct(path, "$kind/${path.invariantSeparatorsPath}").setDigest(fingerprint.digest))
+                    val fingerprint = fingerprints.getOrPut(path) { fingerprintInput(Product.newProduct(path)) }
+                    add(Product.newProduct(path, "$kind/${path.invariantSeparatorsPath}")
+                        .copyFingerprintFrom(fingerprint))
                 }
 
                 fun recordPaths(kind: String, paths: List<File>) {

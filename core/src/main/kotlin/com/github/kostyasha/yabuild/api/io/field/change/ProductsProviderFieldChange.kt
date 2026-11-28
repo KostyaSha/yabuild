@@ -25,7 +25,7 @@ open class ProductsProviderFieldChange : FieldChange {
         explain: Consumer<String>?
     ): ChangeStatus? {
         if (newValue is ProductsProvider) {
-            newValue.build()
+            newValue.buildForComparison(oldValue as? ProductsProvider)
 
             if (oldValue == null) {
                 return ChangeStatus.NEW

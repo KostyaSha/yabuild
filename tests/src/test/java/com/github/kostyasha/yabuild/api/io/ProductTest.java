@@ -1,11 +1,18 @@
 package com.github.kostyasha.yabuild.api.io;
 
+import com.github.kostyasha.yabuild.api.Features;
 import com.github.kostyasha.yabuild.api.TaskState;
+import com.github.kostyasha.yabuild.exceptions.ProductException;
 import com.github.kostyasha.yabuild.exceptions.YABuildException;
 import org.apache.commons.io.FileUtils;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.parallel.ResourceLock;
+import org.junit.jupiter.api.parallel.Resources;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.File;
 import java.io.IOException;
@@ -13,6 +20,7 @@ import java.io.ObjectInputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
+import java.time.Instant;
 import java.util.List;
 
 import static com.github.kostyasha.yabuild.api.io.Product.newProduct;
@@ -30,6 +38,7 @@ public class ProductTest {
             var product = (Product) ((List<?>) state.getOutput()).get(0);
             assertThat(product.getDigest()).containsExactly(1, 2, 3);
             assertThat(product.getMTime()).isEqualTo(1.25);
+            assertThat(product.getModifiedAt()).isNull();
         }
     }
 
@@ -96,18 +105,71 @@ public class ProductTest {
                     .isNotEqualTo(digest);
         }
 
-        @Test
-        void comparesContentsIndependentlyOfTimestamp(@TempDir Path tempDir) throws IOException {
+        @ParameterizedTest
+        @NullSource
+        @ValueSource(strings = {"true", "false"})
+        @ResourceLock(Resources.SYSTEM_PROPERTIES)
+        void checksContentsAccordingToTheFeature(String override, @TempDir Path tempDir) throws IOException {
+            String property = Features.IGNORE_MATCHING_MTIME.getPropertyName();
+            String original = System.getProperty(property);
+            try {
+                if (override == null) System.clearProperty(property);
+                else System.setProperty(property, override);
+                checksContents(tempDir, !"true".equals(override));
+            } finally {
+                if (original == null) System.clearProperty(property);
+                else System.setProperty(property, original);
+            }
+        }
+
+        private void checksContents(Path tempDir, boolean reuseDigest) throws IOException {
             Path file = Files.writeString(tempDir.resolve("input.txt"), "one");
+            Files.setLastModifiedTime(file, FileTime.from(Instant.parse("2025-01-01T00:00:00.123456789Z")));
             FileTime originalTime = Files.getLastModifiedTime(file);
             Product saved = newProduct(file.toFile()).fingerprint();
+            assertThat(saved.getModifiedAt()).isEqualTo(originalTime.toInstant());
 
-            Files.setLastModifiedTime(file, FileTime.fromMillis(originalTime.toMillis() + 5000));
-            assertThat(saved.isChanged()).isFalse();
+            var probe = new Product(file.toString(), "input.txt") {
+                int reads;
+                @Override
+                public void refreshDigest() throws ProductException {
+                    reads++;
+                    super.refreshDigest();
+                }
+            };
+            assertThat(probe.isChangedRefreshed(saved)).isFalse();
+            int initialReads = reuseDigest ? 0 : 1;
+            assertThat(probe.reads).isEqualTo(initialReads);
 
             Files.writeString(file, "two");
             Files.setLastModifiedTime(file, originalTime);
-            assertThat(saved.isChanged()).isTrue();
+            assertThat(probe.isChangedRefreshed(saved)).isEqualTo(!reuseDigest);
+            if (!reuseDigest) initialReads++;
+            assertThat(probe.reads).isEqualTo(initialReads);
+
+            Files.writeString(file, "one");
+            Files.setLastModifiedTime(file, originalTime);
+
+            var legacy = new Product(file.toString(), "input.txt")
+                    .setMTime(saved.getMTime()).setDigest(saved.getDigest());
+            assertThat(probe.isChangedRefreshed(legacy)).isFalse();
+            assertThat(probe.reads).isEqualTo(initialReads + 1);
+
+            var laterTime = FileTime.from(originalTime.toInstant().plusSeconds(2));
+            Files.setLastModifiedTime(file, laterTime);
+            assertThat(probe.isChangedRefreshed(saved)).isFalse();
+            assertThat(probe.reads).isEqualTo(initialReads + 2);
+            assertThat(probe.getModifiedAt()).isEqualTo(Files.getLastModifiedTime(file).toInstant());
+
+            Files.writeString(file, "two");
+            Files.setLastModifiedTime(file, laterTime);
+            assertThat(probe.isChangedRefreshed(saved)).isTrue();
+            assertThat(probe.reads).isEqualTo(initialReads + 3);
+
+            Files.writeString(file, "longer");
+            Files.setLastModifiedTime(file, originalTime);
+            assertThat(probe.isChangedRefreshed(saved)).isTrue();
+            assertThat(probe.reads).isEqualTo(initialReads + 4);
         }
 
         @Test

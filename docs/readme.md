@@ -40,6 +40,21 @@ For module defintion see [modules](modules/readme.md) page.
 See [plugins](plugins/readme.md) for the project, module, and command
 extension APIs.
 
+## Feature flags
+
+Feature flags apply to all projects in the same JVM. Set
+`-Dyabuild.feature.<name>=true` or `false` to override a flag's default.
+Plugins can define their own `FeatureFlag(name, enabledByDefault)` and read it
+with `Features.isEnabled(flag)` from `com.github.kostyasha.yabuild.api`.
+
+By default, YABuild reuses a saved checksum when the file's exact modification
+time and size match. To check the file contents even when both match, enable
+`ignoreMatchingMtime`.
+
+```sh
+JDK_JAVA_OPTIONS=-Dyabuild.feature.ignoreMatchingMtime=true ./yabuildw build //core:jar
+```
+
 ## Kotlin configuration
 
 With `kotlin-dsl` on the runtime classpath, a project can include modules in `yabuild_project.kts`.

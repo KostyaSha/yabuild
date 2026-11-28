@@ -1,5 +1,6 @@
 package com.github.kostyasha.yabuild.commands;
 
+import com.github.kostyasha.yabuild.api.Features;
 import com.github.kostyasha.yabuild.test.TempDirResourcesFactory;
 import com.github.kostyasha.yabuild.test.TestResources;
 import org.junit.jupiter.api.Test;
@@ -13,6 +14,7 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -84,6 +86,34 @@ class BuildCmdTest {
             System.setOut(previous);
         }
         return bytes.toString(StandardCharsets.UTF_8);
+    }
+
+    @Test
+    @ResourceLock(Resources.SYSTEM_PROPERTIES)
+    void appliesTheMtimePolicyToFilesFromAProductsBuilder(@TestResources(subdir = "projects/explain")
+            @TempDir(factory = TempDirResourcesFactory.class) Path project) throws IOException {
+        var source = Files.writeString(Files.createDirectory(project.resolve("src")).resolve("input.txt"), "one");
+        var mtime = FileTime.fromMillis(1_735_689_600_000L);
+        Files.setLastModifiedTime(source, mtime);
+        var events = project.resolve("events.jsonl");
+        String[] args = {"build", "--events-file", events.toString(), "-p", project.toString(), "//:report"};
+        String property = Features.IGNORE_MATCHING_MTIME.getPropertyName();
+        String previous = System.getProperty(property);
+        try {
+            System.clearProperty(property);
+            assertThat(CLI.getCommandLine().execute(args)).isZero();
+            Files.writeString(source, "two");
+            Files.setLastModifiedTime(source, mtime);
+            assertThat(CLI.getCommandLine().execute(args)).isZero();
+            assertThat(Files.readString(events)).contains("\"task\":\"//:report\",\"result\":\"UPTODATE\"");
+
+            System.setProperty(property, "true");
+            assertThat(CLI.getCommandLine().execute(args)).isZero();
+            assertThat(Files.readString(events)).contains("\"task\":\"//:report\",\"result\":\"SUCCESS\"");
+        } finally {
+            if (previous == null) System.clearProperty(property);
+            else System.setProperty(property, previous);
+        }
     }
 
     @Test

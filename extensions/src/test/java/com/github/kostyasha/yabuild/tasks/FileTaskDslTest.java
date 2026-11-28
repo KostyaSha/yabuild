@@ -54,10 +54,10 @@ class FileTaskDslTest {
             assertThat(project.startTask(path).getResult()).isEqualTo(TaskResult.UPTODATE);
 
             var modified = Files.getLastModifiedTime(guide);
-            Files.writeString(guide, "after revision");
+            Files.writeString(guide, "a longer revision");
             Files.setLastModifiedTime(guide, modified);
             assertThat(project.startTask(path).getResult()).isEqualTo(TaskResult.SUCCESS);
-            assertArchive(archive, "after revision");
+            assertArchive(archive, "a longer revision");
         }
     }
 

@@ -1,12 +1,15 @@
 package com.github.kostyasha.yabuild.api.io
 
+import com.github.kostyasha.yabuild.api.Features
 import com.github.kostyasha.yabuild.exceptions.ProductException
 import com.github.kostyasha.yabuild.exceptions.YABuildException
 import java.io.File
 import java.io.IOException
 import java.io.Serial
 import java.io.Serializable
-import java.nio.file.attribute.FileTime
+import java.nio.file.Files
+import java.nio.file.attribute.BasicFileAttributes
+import java.time.Instant
 import java.util.HashMap
 import java.util.Objects
 import org.apache.commons.codec.binary.Hex
@@ -23,12 +26,14 @@ open class Product(open val src: String?, open val dst: String?) : Serializable 
      */
     private var meta: MutableMap<Any?, Any?>? = HashMap()
 
-    /**
-     * @return mTime field as is, without modifying product.
-     */
-    // file content
+    // Preserve the serialized field and accessor for older snapshots and callers.
     private var mTime: Double? = null
     open fun getMTime(): Double? = mTime
+
+    var modifiedAt: Instant? = null
+        private set
+    internal var fileSize: Long? = null
+        private set
 
     /**
      * @return digestSHA field as is, without modifying product.
@@ -40,8 +45,7 @@ open class Product(open val src: String?, open val dst: String?) : Serializable 
     open var dirty: Boolean? = false
 
     constructor(from: Product) : this(from.src, from.dst, HashMap<Any?, Any?>(from.meta)) {
-        mTime = from.mTime
-        digestSHA = from.digest?.clone()
+        copyFingerprintFrom(from)
     }
 
     constructor(src: String?, dst: String?, meta: MutableMap<*, *>?) : this(src, dst) {
@@ -76,9 +80,27 @@ open class Product(open val src: String?, open val dst: String?) : Serializable 
     open fun fingerprint(): Product = fingerprint(true)
 
     @Throws(ProductException::class)
-    open fun fingerprint(refresh: Boolean): Product {
-        refreshMTime()
-        refreshDigest()
+    open fun fingerprint(refresh: Boolean): Product = fingerprintAgainst(null)
+
+    internal fun fingerprintAgainst(previous: Product?): Product {
+        val attributes = readAttributes()
+        val modified = attributes.lastModifiedTime().toInstant()
+        val size = attributes.size()
+        val savedDigest = previous
+            ?.takeIf { src == it.src && modified == it.modifiedAt && size == it.fileSize }
+            ?.takeUnless { Features.isEnabled(Features.IGNORE_MATCHING_MTIME) }
+            ?.digest
+        if (savedDigest == null) refreshDigest() else digestSHA = savedDigest.clone()
+        recordFileStamp(modified, size)
+        return this
+    }
+
+    fun copyFingerprintFrom(source: Product): Product {
+        require(src == source.src) { "Cannot copy a fingerprint from a different source file" }
+        mTime = source.mTime
+        modifiedAt = source.modifiedAt
+        fileSize = source.fileSize
+        digestSHA = source.digest?.clone()
         return this
     }
 
@@ -108,22 +130,28 @@ open class Product(open val src: String?, open val dst: String?) : Serializable 
 
     @Throws(ProductException::class)
     open fun refreshMTime() {
-//            BasicFileAttributes attr = Files.readAttributes(getSrcFile().toPath(), BasicFileAttributes.class);
-//            final FileTime fileTime = attr.lastModifiedTime();
-        val fileTime: FileTime
-        try {
-            fileTime = FileUtils.lastModifiedFileTime(this.srcFile)
-        } catch (e: IOException) {
-            throw ProductException(e)
-        }
+        val attributes = readAttributes()
+        // A standalone timestamp refresh does not revalidate an existing digest.
+        val time = attributes.lastModifiedTime().toInstant()
+        recordFileStamp(time, null)
+    }
 
-        // TODO replace with Instant.class from FileTime.toInstant()
-        mTime = fileTime.toInstant().getEpochSecond().toDouble() +
-                fileTime.toInstant().getNano() / 1000000000.0 // works on java > 1.9
+    private fun readAttributes(): BasicFileAttributes = try {
+        Files.readAttributes(srcFile.toPath(), BasicFileAttributes::class.java)
+    } catch (e: IOException) {
+        throw ProductException(e)
+    }
+
+    private fun recordFileStamp(time: Instant, size: Long?) {
+        modifiedAt = time
+        fileSize = size
+        mTime = time.epochSecond.toDouble() + time.nano / 1_000_000_000.0
     }
 
     open fun setMTime(mTime: Double?): Product {
         this.mTime = mTime
+        modifiedAt = null
+        fileSize = null
         return this
     }
 
@@ -140,6 +168,7 @@ open class Product(open val src: String?, open val dst: String?) : Serializable 
 
     @Throws(ProductException::class)
     open fun refreshDigest() {
+        fileSize = null
         try {
             digestSHA = DigestUtils("SHA").digest(this.srcFile)
         } catch (e: IOException) {
@@ -160,6 +189,7 @@ open class Product(open val src: String?, open val dst: String?) : Serializable 
 
     open fun setDigest(digest: ByteArray?): Product {
         digestSHA = digest
+        fileSize = null
         return this
     }
 
@@ -182,7 +212,7 @@ open class Product(open val src: String?, open val dst: String?) : Serializable 
          */
         get() {
             val refreshedVersion = Product(this)
-            refreshedVersion.fingerprint()
+            refreshedVersion.fingerprintAgainst(this)
             return refreshedVersion.isChanged(this)
         }
 
@@ -193,7 +223,7 @@ open class Product(open val src: String?, open val dst: String?) : Serializable 
          */
         get() {
             val oldProduct = Product(this)
-            fingerprint()
+            fingerprintAgainst(oldProduct)
             return isChanged(oldProduct)
         }
 
@@ -204,7 +234,7 @@ open class Product(open val src: String?, open val dst: String?) : Serializable 
      */
     @Throws(ProductException::class)
     open fun isChangedRefreshed(compareTo: Product?): Boolean {
-        fingerprint()
+        fingerprintAgainst(compareTo)
         return isChanged(compareTo)
     }
 
@@ -224,7 +254,7 @@ open class Product(open val src: String?, open val dst: String?) : Serializable 
         sb.append(", dst='").append(dst).append('\'')
         sb.append(", meta=").append(meta)
         sb.append(", dirty=").append(dirty)
-        sb.append(", mTime=").append(mTime)
+        sb.append(", mTime=").append(modifiedAt ?: mTime)
         sb.append(", digestSHA=").append(this.digestHex)
         sb.append('}')
         return sb.toString()

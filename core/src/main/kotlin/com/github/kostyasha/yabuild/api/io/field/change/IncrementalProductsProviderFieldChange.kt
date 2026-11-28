@@ -30,7 +30,7 @@ open class IncrementalProductsProviderFieldChange : FieldChange {
         }
 
         val ipv = newValue as IncrementalProductsProvider
-        ipv.build()
+        ipv.buildForComparison(oldValue as? ProductsProvider)
 
         // we don't care if it's Incremental or not, we need only product list
         if (oldValue is ProductsProvider) {

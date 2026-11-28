@@ -13,6 +13,6 @@ open class ProductsBuilderToProductsProvider : FieldTransform<ProductsProvider> 
     @Throws(YABuildException::class)
     override fun transform(task: AbstractTask, obj: Any): ProductsProvider? {
         val productsBuilder = obj as ProductsBuilder
-        return productsBuilder.productsProvider.build()
+        return productsBuilder.productsProvider.materializeProducts()
     }
 }

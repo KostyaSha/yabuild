@@ -35,6 +35,9 @@ open class ProductsProvider private constructor(@Transient open val taskParent: 
     @JvmField
     protected var products: MutableList<Product>? = ArrayList()
 
+    @Transient
+    private var previousFingerprints: Map<String?, Product>? = null
+
     constructor(taskParent: TaskParent, products: MutableList<Product>, actions: MutableList<Filter>) : this(taskParent) {
         ProductUtils.verifyListContainsProducts(products)
         this.products!!.addAll(products)
@@ -60,22 +63,26 @@ open class ProductsProvider private constructor(@Transient open val taskParent: 
     @Synchronized
     @Throws(YABuildException::class)
     open fun build(): ProductsProvider {
-        val existing = products
-        if (!existing.isNullOrEmpty()) {
-            try {
-                for (product in existing) {
-                    synchronized(product) {
-                        if (product.digest == null || product in filesToRefresh) {
-                            product.fingerprint()
-                            filesToRefresh.add(product)
-                        }
+        materializeProducts()
+        try {
+            for (product in products!!) {
+                synchronized(product) {
+                    if (product.digest == null || product in filesToRefresh) {
+                        fingerprintInput(product)
+                        filesToRefresh.add(product)
                     }
                 }
-            } catch (e: ProductException) {
-                throw ProductsProviderException(e)
             }
-            return this
+        } catch (e: ProductException) {
+            throw ProductsProviderException(e)
         }
+        return this
+    }
+
+    /** Resolve file definitions before comparison, leaving the checksums to build(). */
+    @Synchronized
+    internal fun materializeProducts(): ProductsProvider {
+        if (!products.isNullOrEmpty()) return this
 
         // start with empty array for reruns
         this.products = ArrayList<Product>()
@@ -98,15 +105,22 @@ open class ProductsProvider private constructor(@Transient open val taskParent: 
         }
         futureProducts.clear()
 
-        for (product in products!!) {
-            try {
-                product.fingerprint()
-            } catch (e: ProductException) {
-                throw ProductsProviderException(e)
-            }
-        }
+        filesToRefresh.addAll(products!!)
         return this
     }
+
+    @Synchronized
+    internal fun buildForComparison(previous: ProductsProvider?) {
+        previousFingerprints = previous?.savedProducts?.associateBy { it.src }
+        try {
+            build()
+        } finally {
+            previousFingerprints = null
+        }
+    }
+
+    protected fun fingerprintInput(product: Product): Product =
+        product.fingerprintAgainst(previousFingerprints?.get(product.src) ?: product)
 
     @Synchronized
     @Throws(YABuildException::class)
@@ -119,6 +133,8 @@ open class ProductsProvider private constructor(@Transient open val taskParent: 
 
     /** Returns the label shown in input change messages, including for removed products. */
     open fun describeProduct(product: Product): String = checkNotNull(product.dst)
+
+    internal val savedProducts: List<Product>? get() = products
 
     @get:Throws(YABuildException::class)
     open val isEmpty: Boolean

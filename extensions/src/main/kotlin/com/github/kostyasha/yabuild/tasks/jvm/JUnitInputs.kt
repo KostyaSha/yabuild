@@ -17,9 +17,9 @@ internal class JUnitInputs(
                 paths.forEachIndexed { index, root ->
                     root.walkTopDown().filter(File::isFile).forEach { file ->
                         val path = file.absoluteFile.normalize()
-                        val fingerprint = fingerprints.getOrPut(path) { Product.newProduct(path).fingerprint() }
+                        val fingerprint = fingerprints.getOrPut(path) { fingerprintInput(Product.newProduct(path)) }
                         add(Product.newProduct(path, "$kind[$index]/${path.invariantSeparatorsPath}")
-                            .setDigest(fingerprint.digest))
+                            .copyFingerprintFrom(fingerprint))
                     }
                 }
             }
