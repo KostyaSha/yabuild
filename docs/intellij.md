@@ -16,7 +16,7 @@ Right-click a task and choose **Run** or **Debug**. The same actions are availab
 
 When a task fails, double-click its error in the **Build** tree to open the DSL file at the registration line. For a task registered through `include`, this opens the included script.
 
-Select a task and click the magnifying glass in the YABuild toolbar to open **Inspect Saved State**. The same action is in the task's context menu in the task tree and in **Build**. In **Inputs**, each row shows an input name and its declared type. Names in bold have saved values to inspect below. The first populated input is selected when the dialog opens.
+Expand **Saved State** next to **Tasks** in a module and double-click a task to see its **Inputs** and **Output** tabs. If the task has no saved snapshot, IDEA displays a message. You can also select a task and click the magnifying glass in the YABuild toolbar or choose **Inspect Saved State** in the task's context menu in the task tree or **Build**. In **Inputs**, each row shows an input name and its declared type. Names in bold have saved values to inspect below. The first populated input is selected when the dialog opens.
 
 Task-backed inputs have separate **Tasks** and product tabs. **Products** shows the products saved with the input. **Latest saved products** shows the producers' current saved outputs for inputs that store task paths. The product table shows **Virtual path**, **mtime**, **Size (bytes)**, **Hash**, **Meta**, and **Absolute path** in that order. The **Output** tab shows the task's saved result and counts the products in its lists. To export the snapshot from the terminal, use `./yabuildw task-state --output-file snapshot.json //module:task`.
 

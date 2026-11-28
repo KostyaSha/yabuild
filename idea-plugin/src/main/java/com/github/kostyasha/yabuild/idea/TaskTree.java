@@ -25,15 +25,24 @@ final class TaskTree extends Tree {
     private Set<String> alwaysRun = Set.of();
 
     private enum Section {
-        TASKS;
+        TASKS("Tasks"),
+        SAVED_STATE("Saved State");
+
+        private final String title;
+
+        Section(String title) {
+            this.title = title;
+        }
 
         @Override
         public String toString() {
-            return "Tasks";
+            return title;
         }
     }
 
-    private record TaskItem(String fullPath) {
+    private record TaskGroups(DefaultMutableTreeNode tasks, DefaultMutableTreeNode savedState) {}
+
+    private record TaskItem(String fullPath, Section section) {
         @Override
         public String toString() {
             return fullPath.substring(fullPath.indexOf(':') + 1);
@@ -54,7 +63,8 @@ final class TaskTree extends Tree {
                 if (item == null) return;
                 append(item.toString());
                 if (item instanceof TaskItem task) {
-                    setIcon(alwaysRun.contains(task.fullPath()) ? ALWAYS_RUN_ICON : AllIcons.Actions.Compile);
+                    if (task.section() == Section.SAVED_STATE) setIcon(AllIcons.Actions.Find);
+                    else setIcon(alwaysRun.contains(task.fullPath()) ? ALWAYS_RUN_ICON : AllIcons.Actions.Compile);
                 } else if (item instanceof Section) {
                     setIcon(AllIcons.Nodes.Folder);
                 } else {
@@ -70,9 +80,24 @@ final class TaskTree extends Tree {
     }
 
     String selectedTask() {
+        var task = selectedItem();
+        return task != null && task.section() == Section.TASKS ? task.fullPath() : null;
+    }
+
+    String selectedSavedStateTask() {
+        var task = selectedItem();
+        return task != null && task.section() == Section.SAVED_STATE ? task.fullPath() : null;
+    }
+
+    String taskForInspection() {
+        var task = selectedItem();
+        return task == null ? null : task.fullPath();
+    }
+
+    private TaskItem selectedItem() {
         if (getLastSelectedPathComponent() instanceof DefaultMutableTreeNode node
                 && node.getUserObject() instanceof TaskItem task) {
-            return task.fullPath();
+            return task;
         }
         return null;
     }
@@ -83,11 +108,11 @@ final class TaskTree extends Tree {
     }
 
     void showTasks(Path directory, List<String> paths) {
-        String previous = selectedTask();
+        var previous = selectedItem();
         Path name = directory.getFileName();
         var root = new DefaultMutableTreeNode(name == null ? directory.toString() : name.toString());
         var modules = new HashMap<String, DefaultMutableTreeNode>();
-        var taskGroups = new HashMap<DefaultMutableTreeNode, DefaultMutableTreeNode>();
+        var taskGroups = new HashMap<DefaultMutableTreeNode, TaskGroups>();
         TreePath selection = null;
         for (String path : paths) {
             var parent = root;
@@ -105,19 +130,26 @@ final class TaskTree extends Tree {
                     parent = module;
                 }
             }
-            var group = taskGroups.computeIfAbsent(parent, module -> {
-                var section = new DefaultMutableTreeNode(Section.TASKS);
-                module.insert(section, 0);
-                return section;
+            var groups = taskGroups.computeIfAbsent(parent, module -> {
+                var tasks = new DefaultMutableTreeNode(Section.TASKS);
+                var savedState = new DefaultMutableTreeNode(Section.SAVED_STATE);
+                module.insert(tasks, 0);
+                module.insert(savedState, 1);
+                return new TaskGroups(tasks, savedState);
             });
-            var leaf = new DefaultMutableTreeNode(new TaskItem(path), false);
-            group.add(leaf);
-            if (path.equals(previous)) selection = new TreePath(leaf.getPath());
+            var task = new TaskItem(path, Section.TASKS);
+            var state = new TaskItem(path, Section.SAVED_STATE);
+            var taskLeaf = new DefaultMutableTreeNode(task, false);
+            var stateLeaf = new DefaultMutableTreeNode(state, false);
+            groups.tasks().add(taskLeaf);
+            groups.savedState().add(stateLeaf);
+            if (task.equals(previous)) selection = new TreePath(taskLeaf.getPath());
+            if (state.equals(previous)) selection = new TreePath(stateLeaf.getPath());
         }
         setModel(new DefaultTreeModel(root, true));
         expandRow(0);
-        var rootTasks = taskGroups.get(root);
-        if (rootTasks != null) expandPath(new TreePath(rootTasks.getPath()));
+        var rootGroups = taskGroups.get(root);
+        if (rootGroups != null) expandPath(new TreePath(rootGroups.tasks().getPath()));
         if (selection != null) {
             setSelectionPath(selection);
             scrollPathToVisible(selection);

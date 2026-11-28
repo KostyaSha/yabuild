@@ -90,7 +90,7 @@ public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
                     () -> true, this::chooseFolder);
             AnAction run = taskAction("Run", AllIcons.Actions.Execute, false);
             AnAction debug = taskAction("Debug", AllIcons.Actions.StartDebugger, true);
-            AnAction inspect = inspectAction(() -> directory, tasks::selectedTask);
+            AnAction inspect = inspectAction(() -> directory, tasks::taskForInspection);
             AnAction importLayout = action("Apply Source Layout", "Apply YABuild source roots to IntelliJ modules",
                     AllIcons.Actions.EditSource, () -> directory != null && sourceLayout != null
                             && sourceLayout.canApply(project, directory), this::applySourceLayout);
@@ -129,7 +129,9 @@ public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
                     var clicked = tasks.getPathForLocation(event.getX(), event.getY());
                     if (event.getClickCount() == 2 && SwingUtilities.isLeftMouseButton(event)
                             && clicked != null && clicked.equals(tasks.getSelectionPath())) {
-                        executeSelected(false);
+                        var task = tasks.selectedSavedStateTask();
+                        if (task != null) inspectSavedState(directory, task);
+                        else executeSelected(false);
                     }
                 }
             });
@@ -233,19 +235,27 @@ public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
 
         private AnAction inspectAction(Supplier<Path> root, Supplier<String> task) {
             return action("Inspect Saved State", "View the task's saved inputs and output", AllIcons.Actions.Find,
-                    () -> root.get() != null && task.get() != null, () -> {
-                        if (!TrustedProjects.isTrusted(project)) {
-                            status.setText("Trust this project in IDEA to inspect saved task state");
-                            return;
-                        }
-                        setBusy(true);
-                        TaskStateViewer.open(project, root.get(), task.get(), () -> disposed, () -> {
-                            if (!disposed) setBusy(false);
-                        });
-                    });
+                    () -> root.get() != null && task.get() != null, () -> inspectSavedState(root.get(), task.get()), task);
+        }
+
+        private void inspectSavedState(Path root, String task) {
+            if (busy || disposed || root == null || task == null) return;
+            if (!TrustedProjects.isTrusted(project)) {
+                status.setText("Trust this project in IDEA to inspect saved task state");
+                return;
+            }
+            setBusy(true);
+            TaskStateViewer.open(project, root, task, () -> disposed, () -> {
+                if (!disposed) setBusy(false);
+            });
         }
 
         private AnAction action(String name, String description, Icon icon, BooleanSupplier available, Runnable perform) {
+            return action(name, description, icon, available, perform, tasks::selectedTask);
+        }
+
+        private AnAction action(String name, String description, Icon icon, BooleanSupplier available, Runnable perform,
+                                Supplier<String> popupTask) {
             return new DumbAwareAction(name, description, icon) {
                 @Override
                 public @NotNull ActionUpdateThread getActionUpdateThread() {
@@ -256,7 +266,7 @@ public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
                 public void update(@NotNull AnActionEvent event) {
                     event.getPresentation().setEnabled(!busy && !disposed && available.getAsBoolean());
                     if ("YABuild.TaskPopup".equals(event.getPlace())) {
-                        String task = tasks.selectedTask();
+                        String task = popupTask.get();
                         event.getPresentation().setVisible(task != null);
                         if (task != null) event.getPresentation().setText(name + " '" + task + "'");
                     }
