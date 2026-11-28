@@ -5,11 +5,13 @@ import com.intellij.ide.util.PropertiesComponent;
 import com.intellij.openapi.application.WriteAction;
 import com.intellij.openapi.module.Module;
 import com.intellij.openapi.module.ModuleManager;
+import com.intellij.openapi.module.ModuleWithNameAlreadyExists;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.roots.ContentEntry;
 import com.intellij.openapi.roots.ModuleRootManager;
 import com.intellij.openapi.util.io.FileUtil;
 import com.intellij.openapi.vfs.VfsUtilCore;
+import com.intellij.util.PathUtilRt;
 import org.jetbrains.jps.model.java.JavaResourceRootType;
 import org.jetbrains.jps.model.java.JavaSourceRootType;
 import org.jetbrains.jps.model.module.JpsModuleSourceRootType;
@@ -21,6 +23,8 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 
 final class IdeaSourceLayout {
     private enum Kind {
@@ -119,7 +123,10 @@ final class IdeaSourceLayout {
 
         var content = new LinkedHashMap<String, Content>();
         var registered = new LinkedHashMap<String, List<RegisteredRoot>>();
-        for (Module module : ModuleManager.getInstance(project).getModules()) {
+        var moduleNames = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        var manager = ModuleManager.getInstance(project);
+        for (Module module : manager.getModules()) {
+            moduleNames.add(module.getName());
             for (var entry : ModuleRootManager.getInstance(module).getContentEntries()) {
                 var owner = new Content(module, entry.getUrl());
                 content.putIfAbsent(owner.url(), owner);
@@ -131,13 +138,22 @@ final class IdeaSourceLayout {
         }
 
         int modulesCreated = 0;
+        var buildRoot = directory.toAbsolutePath().normalize();
+        String projectPath = project.getBasePath();
+        var ideaDirectory = projectPath == null ? null : Path.of(projectPath, ".idea");
         for (Path moduleDirectory : moduleDirectories) {
+            if (ideaDirectory == null) break;
             String moduleUrl = url(moduleDirectory);
-            if (content.containsKey(moduleUrl)) continue;
-            var entry = addModule(project, moduleDirectory);
-            if (entry != null) {
-                content.put(moduleUrl, entry);
+            var entry = content.get(moduleUrl);
+            if (entry == null) {
+                String name = reserveModuleName(moduleNames, buildRoot, moduleDirectory);
+                content.put(moduleUrl, addModule(manager, ideaDirectory, name, moduleUrl));
                 modulesCreated++;
+            } else if (isLegacyModule(entry.module(), ideaDirectory, moduleDirectory)) {
+                String oldName = entry.module().getName();
+                String name = reserveModuleName(moduleNames, buildRoot, moduleDirectory);
+                renameModule(manager, entry.module(), name);
+                moduleNames.remove(oldName);
             }
         }
 
@@ -245,15 +261,46 @@ final class IdeaSourceLayout {
         changes.computeIfAbsent(owner, ignored -> new ArrayList<>()).add(change);
     }
 
-    private static Content addModule(Project project, Path directory) {
-        if (project.getBasePath() == null) return null;
+    private static String moduleName(Path buildRoot, Path directory) {
+        if (buildRoot.equals(directory)) return "yabuild";
+        var name = new StringBuilder("yabuild");
+        for (Path segment : buildRoot.relativize(directory)) name.append('.').append(segment);
+        return PathUtilRt.suggestFileName(name.toString(), true, false);
+    }
+
+    private static String reserveModuleName(Set<String> used, Path buildRoot, Path directory) {
+        String base = moduleName(buildRoot, directory);
+        String name = base;
+        for (int suffix = 2; !used.add(name); suffix++) name = base + "-" + suffix;
+        return name;
+    }
+
+    private static boolean isLegacyModule(Module module, Path ideaDirectory, Path directory) {
         String fileName = directory.getFileName() == null ? "sources" : directory.getFileName().toString();
-        String name = "yabuild-" + fileName + "-" + Integer.toUnsignedString(directory.hashCode(), 16);
-        var path = Path.of(project.getBasePath(), ".idea", name + ".iml");
-        var module = ModuleManager.getInstance(project).newModule(path, "JAVA_MODULE");
+        String prefix = "yabuild-" + fileName + "-";
+        String name = module.getName();
+        return name.startsWith(prefix) && name.substring(prefix.length()).matches("[0-9a-f]{1,8}")
+                && FileUtil.pathsEqual(module.getModuleFilePath(), ideaDirectory.resolve(name + ".iml").toString());
+    }
+
+    private static void renameModule(ModuleManager manager, Module module, String name) {
+        var model = manager.getModifiableModel();
+        boolean committed = false;
+        try {
+            model.renameModule(module, name);
+            model.commit();
+            committed = true;
+        } catch (ModuleWithNameAlreadyExists e) {
+            throw new IllegalStateException(e);
+        } finally {
+            if (!committed) model.dispose();
+        }
+    }
+
+    private static Content addModule(ModuleManager manager, Path ideaDirectory, String name, String url) {
+        var module = manager.newModule(ideaDirectory.resolve(name + ".iml"), "JAVA_MODULE");
         var model = ModuleRootManager.getInstance(module).getModifiableModel();
         boolean committed = false;
-        String url = url(directory);
         try {
             model.inheritSdk();
             model.addContentEntry(url);

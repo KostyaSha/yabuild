@@ -45,11 +45,14 @@ also describes the built-in DSL commands and the inputs to `jvmJar` and
 
 **Sync** and **Auto Sync** apply `sourceScopes` to IDEA. Each YABuild module
 with declared scopes gets its own IDEA module if its directory has no exact
-content-root match, including directories inside the root IDEA module. Java
-and Kotlin directories in a `TEST` scope become test source roots, including
-named scopes such as `integrationTest`. Sync moves roots previously added by
-YABuild to the corresponding module and reports conflicts with manually
-configured roots. **Apply Source Layout** reapplies the last loaded scopes.
+content-root match, including directories inside the root IDEA module. YABuild
+names these modules after their project-relative paths (for example, `//tools/tests`
+becomes `yabuild.tools.tests`). Sync renames previously generated modules that
+used the directory hash. Java and Kotlin directories in a `TEST` scope become
+test source roots, including named scopes such as `integrationTest`. Sync moves
+roots previously added by YABuild to the corresponding module and reports
+conflicts with manually configured roots. **Apply Source Layout** reapplies the
+last loaded scopes.
 
 ## Build the ZIP
 
