@@ -1,5 +1,6 @@
 package com.github.kostyasha.yabuild.idea;
 
+import com.intellij.execution.RunnerAndConfigurationSettings;
 import com.intellij.icons.AllIcons;
 import com.intellij.openapi.util.IconLoader;
 import com.intellij.ui.ColoredTreeCellRenderer;
@@ -14,8 +15,11 @@ import javax.swing.tree.DefaultTreeModel;
 import javax.swing.tree.TreePath;
 import javax.swing.tree.TreeSelectionModel;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 final class TaskTree extends Tree {
@@ -23,10 +27,12 @@ final class TaskTree extends Tree {
     private static final Icon ALWAYS_RUN_ICON = new RowIcon(AllIcons.Actions.Compile,
             IconLoader.getIcon("/icons/always-run.svg", TaskTree.class));
     private Set<String> alwaysRun = Set.of();
+    private final Map<String, DefaultMutableTreeNode> configurationGroups = new HashMap<>();
 
     private enum Section {
         TASKS("Tasks"),
-        SAVED_STATE("Saved State");
+        SAVED_STATE("Saved State"),
+        RUN_CONFIGURATIONS("Run Configurations");
 
         private final String title;
 
@@ -41,6 +47,13 @@ final class TaskTree extends Tree {
     }
 
     private record TaskGroups(DefaultMutableTreeNode tasks, DefaultMutableTreeNode savedState) {}
+
+    private record ConfigurationItem(RunnerAndConfigurationSettings settings, String name) {
+        @Override
+        public String toString() {
+            return name;
+        }
+    }
 
     private record TaskItem(String fullPath, Section section) {
         @Override
@@ -65,6 +78,8 @@ final class TaskTree extends Tree {
                 if (item instanceof TaskItem task) {
                     if (task.section() == Section.SAVED_STATE) setIcon(AllIcons.Actions.Find);
                     else setIcon(alwaysRun.contains(task.fullPath()) ? ALWAYS_RUN_ICON : AllIcons.Actions.Compile);
+                } else if (item instanceof ConfigurationItem) {
+                    setIcon(AllIcons.Actions.Execute);
                 } else if (item instanceof Section) {
                     setIcon(AllIcons.Nodes.Folder);
                 } else {
@@ -94,6 +109,14 @@ final class TaskTree extends Tree {
         return task == null ? null : task.fullPath();
     }
 
+    RunnerAndConfigurationSettings selectedConfiguration() {
+        if (getLastSelectedPathComponent() instanceof DefaultMutableTreeNode node
+                && node.getUserObject() instanceof ConfigurationItem configuration) {
+            return configuration.settings();
+        }
+        return null;
+    }
+
     private TaskItem selectedItem() {
         if (getLastSelectedPathComponent() instanceof DefaultMutableTreeNode node
                 && node.getUserObject() instanceof TaskItem task) {
@@ -103,14 +126,18 @@ final class TaskTree extends Tree {
     }
 
     void clearTasks() {
+        configurationGroups.clear();
         setModel(new DefaultTreeModel(null));
         getEmptyText().setText("Sync to load tasks from a YABuild project");
     }
 
-    void showTasks(Path directory, List<String> paths) {
+    void showTasks(Path directory, List<String> paths, Map<String, List<RunnerAndConfigurationSettings>> configurations) {
         var previous = selectedItem();
+        var previousConfiguration = selectedConfiguration();
         Path name = directory.getFileName();
         var root = new DefaultMutableTreeNode(name == null ? directory.toString() : name.toString());
+        configurationGroups.clear();
+        addConfigurationGroup("", root);
         var modules = new HashMap<String, DefaultMutableTreeNode>();
         var taskGroups = new HashMap<DefaultMutableTreeNode, TaskGroups>();
         TreePath selection = null;
@@ -126,6 +153,7 @@ final class TaskTree extends Tree {
                         module = new DefaultMutableTreeNode(segment);
                         parent.add(module);
                         modules.put(prefix, module);
+                        addConfigurationGroup(prefix.substring(1), module);
                     }
                     parent = module;
                 }
@@ -147,12 +175,61 @@ final class TaskTree extends Tree {
             if (state.equals(previous)) selection = new TreePath(stateLeaf.getPath());
         }
         setModel(new DefaultTreeModel(root, true));
+        setRunConfigurations(configurations);
         expandRow(0);
         var rootGroups = taskGroups.get(root);
         if (rootGroups != null) expandPath(new TreePath(rootGroups.tasks().getPath()));
+        else if (configurationGroups.get("").getChildCount() > 0) {
+            expandPath(new TreePath(configurationGroups.get("").getPath()));
+        }
+        if (previousConfiguration != null) selection = configurationPath(previousConfiguration);
         if (selection != null) {
             setSelectionPath(selection);
             scrollPathToVisible(selection);
         }
+    }
+
+    private void addConfigurationGroup(String modulePath, DefaultMutableTreeNode module) {
+        var group = new DefaultMutableTreeNode(Section.RUN_CONFIGURATIONS);
+        module.add(group);
+        configurationGroups.put(modulePath, group);
+    }
+
+    void setRunConfigurations(Map<String, List<RunnerAndConfigurationSettings>> configurations) {
+        var selected = selectedConfiguration();
+        var byGroup = new HashMap<DefaultMutableTreeNode, List<ConfigurationItem>>();
+        for (var entry : configurations.entrySet()) {
+            var group = configurationGroups.getOrDefault(entry.getKey(), configurationGroups.get(""));
+            if (group == null) continue;
+            var items = byGroup.computeIfAbsent(group, ignored -> new ArrayList<>());
+            for (var settings : entry.getValue()) items.add(new ConfigurationItem(settings, settings.getName()));
+        }
+        var model = (DefaultTreeModel) getModel();
+        for (var group : configurationGroups.values()) {
+            var items = byGroup.getOrDefault(group, List.of()).stream()
+                    .sorted(Comparator.comparing(ConfigurationItem::name, String.CASE_INSENSITIVE_ORDER)
+                            .thenComparing(ConfigurationItem::name))
+                    .toList();
+            var path = new TreePath(group.getPath());
+            boolean expanded = isExpanded(path);
+            group.removeAllChildren();
+            for (var item : items) group.add(new DefaultMutableTreeNode(item, false));
+            model.nodeStructureChanged(group);
+            if (expanded && !items.isEmpty()) expandPath(path);
+        }
+        if (selected != null) setSelectionPath(configurationPath(selected));
+    }
+
+    private TreePath configurationPath(RunnerAndConfigurationSettings settings) {
+        for (var group : configurationGroups.values()) {
+            for (int i = 0; i < group.getChildCount(); i++) {
+                var child = (DefaultMutableTreeNode) group.getChildAt(i);
+                var item = (ConfigurationItem) child.getUserObject();
+                if (item.settings() == settings || item.settings().getUniqueID().equals(settings.getUniqueID())) {
+                    return new TreePath(child.getPath());
+                }
+            }
+        }
+        return null;
     }
 }

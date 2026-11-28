@@ -1,10 +1,15 @@
 package com.github.kostyasha.yabuild.idea;
 
+import com.intellij.execution.ProgramRunnerUtil;
 import com.intellij.execution.RunManager;
+import com.intellij.execution.RunManagerListener;
+import com.intellij.execution.RunnerAndConfigurationSettings;
 import com.intellij.execution.configurations.ConfigurationTypeUtil;
+import com.intellij.execution.configurations.RuntimeConfigurationError;
 import com.intellij.execution.impl.RunDialog;
 import com.intellij.execution.ExecutionException;
 import com.intellij.execution.executors.DefaultDebugExecutor;
+import com.intellij.execution.executors.DefaultRunExecutor;
 import com.intellij.execution.process.ProcessEvent;
 import com.intellij.execution.process.ProcessHandler;
 import com.intellij.execution.process.ProcessListener;
@@ -44,6 +49,7 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -138,9 +144,13 @@ public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
             var createConfiguration = action("Create Run Configuration…", "Save a run configuration for the selected task",
                     AllIcons.General.Settings, () -> tasks.selectedTask() != null && directory != null,
                     this::createRunConfiguration);
-            PopupHandler.installPopupMenu(tasks, new DefaultActionGroup(run, debug, createConfiguration, inspect, declarationAction(),
-                    alwaysRunAction(() -> directory, tasks::selectedTask)), "YABuild.TaskPopup");
+            var editConfiguration = action("Edit Configuration…", "Edit the selected run configuration", AllIcons.General.Settings,
+                    () -> tasks.selectedConfiguration() != null, this::editRunConfiguration, this::selectedConfigurationName);
+            PopupHandler.installPopupMenu(tasks, new DefaultActionGroup(run, debug, createConfiguration, editConfiguration,
+                    inspect, declarationAction(), alwaysRunAction(() -> directory, tasks::selectedTask)), "YABuild.TaskPopup");
             showDirectory();
+            watchRunConfigurations();
+            refreshRunConfigurations();
             watchDirectory();
             if (autoSync != null) autoSync.request();
         }
@@ -215,8 +225,18 @@ public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
         }
 
         private AnAction taskAction(String name, Icon icon, boolean debug) {
-            return action(name, name + " selected task", icon,
-                    () -> tasks.selectedTask() != null, () -> executeSelected(debug));
+            return action(name, name + " selected task or configuration", icon,
+                    () -> selectedExecutionName() != null, () -> executeSelected(debug), this::selectedExecutionName);
+        }
+
+        private String selectedExecutionName() {
+            var configuration = selectedConfigurationName();
+            return configuration == null ? tasks.selectedTask() : configuration;
+        }
+
+        private String selectedConfigurationName() {
+            var configuration = tasks.selectedConfiguration();
+            return configuration == null ? null : configuration.getName();
         }
 
         private void createRunConfiguration() {
@@ -231,6 +251,69 @@ public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
                 manager.addConfiguration(settings);
                 manager.setSelectedConfiguration(settings);
             }
+        }
+
+        private void editRunConfiguration() {
+            var configuration = tasks.selectedConfiguration();
+            if (configuration != null && RunManager.getInstance(project).hasSettings(configuration)) {
+                RunDialog.editConfiguration(project, configuration, "Edit YABuild Run Configuration");
+            }
+        }
+
+        private Map<String, List<RunnerAndConfigurationSettings>> runConfigurations(Path root) {
+            var result = new HashMap<String, List<RunnerAndConfigurationSettings>>();
+            var normalizedRoot = root.toAbsolutePath().normalize();
+            var manager = RunManager.getInstance(project);
+            for (var settings : manager.getConfigurationSettingsList(YabuildRunConfigurationType.class)) {
+                if (settings.isTemporary() || !(settings.getConfiguration() instanceof YabuildRunConfiguration configuration)) continue;
+                try {
+                    if (configuration.projectDirectory().equals(normalizedRoot)) {
+                        result.computeIfAbsent(configuration.modulePath(), ignored -> new ArrayList<>()).add(settings);
+                    }
+                } catch (RuntimeConfigurationError ignored) {
+                    // A configuration without a valid project path cannot be associated with this root.
+                }
+            }
+            return result;
+        }
+
+        private void refreshRunConfigurations() {
+            if (disposed || project.isDisposed() || directory == null) return;
+            var configurations = runConfigurations(directory);
+            if (tasks.getModel().getRoot() != null) tasks.setRunConfigurations(configurations);
+            else if (!configurations.isEmpty()) tasks.showTasks(directory, List.of(), configurations);
+        }
+
+        private void watchRunConfigurations() {
+            project.getMessageBus().connect(this).subscribe(RunManagerListener.TOPIC, new RunManagerListener() {
+                @Override
+                public void runConfigurationAdded(@NotNull RunnerAndConfigurationSettings settings) {
+                    refresh(settings);
+                }
+
+                @Override
+                public void runConfigurationRemoved(@NotNull RunnerAndConfigurationSettings settings) {
+                    refresh(settings);
+                }
+
+                @Override
+                public void runConfigurationChanged(@NotNull RunnerAndConfigurationSettings settings) {
+                    refresh(settings);
+                }
+
+                @Override
+                public void stateLoaded(@NotNull RunManager manager, boolean firstLoad) {
+                    scheduleRefresh();
+                }
+
+                private void refresh(RunnerAndConfigurationSettings settings) {
+                    if (settings.getConfiguration() instanceof YabuildRunConfiguration) scheduleRefresh();
+                }
+
+                private void scheduleRefresh() {
+                    ApplicationManager.getApplication().invokeLater(TaskPanel.this::refreshRunConfigurations, project.getDisposed());
+                }
+            });
         }
 
         private AnAction inspectAction(Supplier<Path> root, Supplier<String> task) {
@@ -290,6 +373,7 @@ public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
                         PropertiesComponent.getInstance(project).setValue("yabuild.root", directory.toString());
                         tasks.clearTasks();
                         showDirectory();
+                        refreshRunConfigurations();
                         execute(null, false);
                     });
         }
@@ -373,6 +457,20 @@ public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
         }
 
         private void executeSelected(boolean debug) {
+            var configuration = tasks.selectedConfiguration();
+            if (configuration != null) {
+                if (busy || disposed) return;
+                if (!TrustedProjects.isTrusted(project)) {
+                    status.setText("Trust this project in IDEA to run YABuild");
+                    return;
+                }
+                var manager = RunManager.getInstance(project);
+                if (!manager.hasSettings(configuration)) return;
+                manager.setSelectedConfiguration(configuration);
+                var executor = debug ? DefaultDebugExecutor.getDebugExecutorInstance() : DefaultRunExecutor.getRunExecutorInstance();
+                ProgramRunnerUtil.executeConfiguration(configuration, executor);
+                return;
+            }
             String task = tasks.selectedTask();
             if (task != null) execute(task, debug);
         }
@@ -482,7 +580,7 @@ public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
                         status.setText("Failed · see Build output");
                     } else if (loading) {
                         sourceLayout = loadedLayout;
-                        tasks.showTasks(root, paths);
+                        tasks.showTasks(root, paths, runConfigurations(root));
                         TaskGutterProvider.publish(project, root, paths, declarations, TaskPanel.this::execute);
                         String summary = paths.size() + (paths.size() == 1 ? " task" : " tasks");
                         String layoutSummary = applySourceLayout(root, loadedLayout);

@@ -40,6 +40,12 @@ no SDK, YABuild uses `JAVA_HOME` or the `java` on the command path. **VM options
 and **Environment variables** apply to this launch. Start a saved configuration
 with IDEA's **Run** or **Debug**. The **Build** window shows structured task output.
 
+The **Run Configurations** group sits next to **Tasks** and **Saved State** in
+the YABuild tool window. Double-click a configuration to run it, or use its
+context menu for **Run**, **Debug**, and **Edit Configuration…**. Saved
+configurations for a single module appear under that module once it is loaded.
+Configurations spanning several modules appear under the project root.
+
 ## Edit YABuild scripts
 
 IntelliJ recognizes `yabuild_project.groovy`, `yabuild_module.groovy`,

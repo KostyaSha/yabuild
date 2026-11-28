@@ -96,7 +96,7 @@ final class YabuildRunConfiguration extends RunConfigurationBase<RunConfiguratio
         javaHome();
     }
 
-    private Path projectDirectory() throws RuntimeConfigurationError {
+    Path projectDirectory() throws RuntimeConfigurationError {
         String base = getProject().getBasePath();
         String location = projectDirectory.isBlank() ? base : expandPath(projectDirectory);
         if (location == null || location.isBlank()) throw new RuntimeConfigurationError("Select a YABuild project directory");
@@ -108,6 +108,17 @@ final class YabuildRunConfiguration extends RunConfigurationBase<RunConfiguratio
             // Report an invalid path through the run configuration editor.
         }
         throw new RuntimeConfigurationError("Invalid YABuild project directory: " + location);
+    }
+
+    String modulePath() {
+        try {
+            var paths = taskPaths();
+            String first = paths.get(0);
+            String module = first.substring(2, first.indexOf(':'));
+            return paths.stream().allMatch(path -> path.substring(2, path.indexOf(':')).equals(module)) ? module : "";
+        } catch (RuntimeConfigurationError ignored) {
+            return ""; // Keep incomplete configurations accessible from the project root.
+        }
     }
 
     private List<String> taskPaths() throws RuntimeConfigurationError {
