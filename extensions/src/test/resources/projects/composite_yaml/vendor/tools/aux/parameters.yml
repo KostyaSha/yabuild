@@ -1,0 +1,5 @@
+base:
+  fileName: parameters.txt
+smoke:
+  extends: base
+  text: from a YAML profile

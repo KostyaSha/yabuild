@@ -9,15 +9,18 @@ import com.intellij.openapi.module.ModuleWithNameAlreadyExists;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.roots.ContentEntry;
 import com.intellij.openapi.roots.ModuleRootManager;
+import com.intellij.openapi.roots.SourceFolder;
 import com.intellij.openapi.util.io.FileUtil;
 import com.intellij.openapi.vfs.VfsUtilCore;
 import com.intellij.util.PathUtilRt;
 import org.jetbrains.jps.model.java.JavaResourceRootType;
+import org.jetbrains.jps.model.java.JavaSourceRootProperties;
 import org.jetbrains.jps.model.java.JavaSourceRootType;
 import org.jetbrains.jps.model.module.JpsModuleSourceRootType;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -40,7 +43,7 @@ final class IdeaSourceLayout {
 
     private record Root(Path moduleDirectory, Path directory, Kind kind) {}
     private record Content(Module module, String url) {}
-    private record RegisteredRoot(Content content, JpsModuleSourceRootType<?> type) {}
+    private record RegisteredRoot(Content content, JpsModuleSourceRootType<?> type, boolean defaultJavaRoot) {}
     private record TrackedRoot(Kind kind, String contentUrl) {}
     private record LayoutChange(String url, Kind kind) {}
     record Result(int modulesCreated, int added, int removed, int conflicts) {}
@@ -95,6 +98,10 @@ final class IdeaSourceLayout {
         return !moduleDirectories.isEmpty() || PropertiesComponent.getInstance(project).getList(property(directory)) != null;
     }
 
+    boolean owns(Path path) {
+        return moduleDirectories.containsKey(path) || roots.stream().anyMatch(root -> path.startsWith(root.directory()));
+    }
+
     Result apply(Project project, Path directory) {
         return WriteAction.compute(() -> update(project, directory));
     }
@@ -131,6 +138,7 @@ final class IdeaSourceLayout {
         }
 
         var content = new LinkedHashMap<String, Content>();
+        var sourceSets = new LinkedHashMap<Content, ContentEntry>();
         var registered = new LinkedHashMap<String, List<RegisteredRoot>>();
         var moduleNames = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
         var manager = ModuleManager.getInstance(project);
@@ -139,9 +147,10 @@ final class IdeaSourceLayout {
             for (var entry : ModuleRootManager.getInstance(module).getContentEntries()) {
                 var owner = new Content(module, entry.getUrl());
                 content.putIfAbsent(owner.url(), owner);
+                sourceSets.put(owner, entry);
                 for (var folder : entry.getSourceFolders()) {
                     registered.computeIfAbsent(folder.getUrl(), ignored -> new ArrayList<>())
-                            .add(new RegisteredRoot(owner, folder.getRootType()));
+                            .add(new RegisteredRoot(owner, folder.getRootType(), defaultJavaRoot(folder)));
                 }
             }
         }
@@ -166,6 +175,7 @@ final class IdeaSourceLayout {
             }
         }
 
+        int detached = detachDetectedSourceSets(sourceSets, desired, content, registered);
         var removals = new LinkedHashMap<Content, List<LayoutChange>>();
         var trackedEntries = tracked.entrySet().iterator();
         while (trackedEntries.hasNext()) {
@@ -200,15 +210,23 @@ final class IdeaSourceLayout {
             if (conflicts.contains(path)) continue;
             var root = entry.getValue();
             var target = content.get(url(root.moduleDirectory()));
-            if (target == null || registered.getOrDefault(path, List.of()).stream()
-                    .anyMatch(folder -> !folder.content().equals(target) || folder.type() != root.kind().type)) {
+            var folders = registered.getOrDefault(path, List.of());
+            if (target == null || folders.stream().anyMatch(folder -> folder.type() != root.kind().type
+                    || !folder.content().equals(target) && (!folder.defaultJavaRoot()
+                    || !VfsUtilCore.isEqualOrAncestor(folder.content().url(), target.url())))) {
                 conflicts.add(path);
-            } else if (registered.getOrDefault(path, List.of()).isEmpty()) {
-                addChange(additions, target, new LayoutChange(path, root.kind()));
+            } else {
+                var change = new LayoutChange(path, root.kind());
+                // IDEA can detect Java roots under the outer module before YABuild Sync creates the nested module.
+                folders.stream().filter(folder -> !folder.content().equals(target))
+                        .forEach(folder -> addChange(removals, folder.content(), change));
+                if (folders.stream().noneMatch(folder -> folder.content().equals(target))) {
+                    addChange(additions, target, change);
+                }
             }
         }
         try {
-            int removed = applyChanges(removals, tracked, false);
+            int removed = detached + applyChanges(removals, tracked, false);
             int added = applyChanges(additions, tracked, true);
             return new Result(modulesCreated, added, removed, conflicts.size());
         } finally {
@@ -217,6 +235,56 @@ final class IdeaSourceLayout {
                     .toList();
             if (!stored.equals(saved == null ? List.of() : saved)) properties.setList(property, stored);
         }
+    }
+
+    private static boolean defaultJavaRoot(SourceFolder folder) {
+        return folder.getJpsElement().getProperties() instanceof JavaSourceRootProperties source
+                && source.getPackagePrefix().isEmpty() && !source.isForGeneratedSources();
+    }
+
+    private static int detachDetectedSourceSets(Map<Content, ContentEntry> sourceSets, Map<String, Root> desired,
+                                                 Map<String, Content> content,
+                                                 Map<String, List<RegisteredRoot>> registered) {
+        int removed = 0;
+        // Opening a folder can create separate IDEA content entries at src/main and src/test.
+        // Their content roots would otherwise take precedence over the imported module's roots.
+        for (var sourceSet : sourceSets.entrySet()) {
+            var owner = sourceSet.getKey();
+            var entry = sourceSet.getValue();
+            var folders = entry.getSourceFolders();
+            if (folders.length == 0 || !entry.getExcludeFolderUrls().isEmpty() || !entry.getExcludePatterns().isEmpty()) continue;
+            boolean matching = Arrays.stream(folders).allMatch(folder -> {
+                var root = desired.get(folder.getUrl());
+                if (root == null || root.kind().type != folder.getRootType() || !defaultJavaRoot(folder)) return false;
+                var target = content.get(url(root.moduleDirectory()));
+                String scope = root.kind() == Kind.TEST ? "test" : "main";
+                return target != null && !owner.equals(target)
+                        && owner.url().equals(url(root.moduleDirectory().resolve("src").resolve(scope)))
+                        && registered.get(folder.getUrl()).stream()
+                                .allMatch(other -> other.content().equals(owner)
+                                        || other.content().equals(target) && other.type() == root.kind().type);
+            });
+            if (!matching) continue;
+
+            var model = ModuleRootManager.getInstance(owner.module()).getModifiableModel();
+            boolean committed = false;
+            try {
+                var current = Arrays.stream(model.getContentEntries())
+                        .filter(candidate -> candidate.getUrl().equals(owner.url())).findFirst().orElse(null);
+                if (current == null) continue;
+                model.removeContentEntry(current);
+                model.commit();
+                committed = true;
+                content.remove(owner.url(), owner);
+                for (var folder : folders) {
+                    registered.get(folder.getUrl()).removeIf(old -> old.content().equals(owner));
+                }
+                removed += folders.length;
+            } finally {
+                if (!committed) model.dispose();
+            }
+        }
+        return removed;
     }
 
     private static int applyChanges(Map<Content, List<LayoutChange>> changes, Map<String, TrackedRoot> tracked, boolean add) {

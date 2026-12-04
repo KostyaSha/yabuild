@@ -2,7 +2,7 @@
   "name": "yabuild",
   "displayName": "YABuild",
   "description": "Browse, run and debug YABuild tasks and follow their build output.",
-  "version": "0.1.7",
+  "version": "0.1.2",
   "publisher": "KostyaSha",
   "license": "MIT",
   "repository": {"type": "git", "url": "https://github.com/KostyaSha/yabuild.git", "directory": "vscode-plugin"},

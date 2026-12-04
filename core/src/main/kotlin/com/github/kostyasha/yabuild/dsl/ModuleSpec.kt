@@ -3,6 +3,7 @@ package com.github.kostyasha.yabuild.dsl
 import com.github.kostyasha.yabuild.api.isolation.ClassLoadingPolicy
 import com.github.kostyasha.yabuild.api.module.Module
 import com.github.kostyasha.yabuild.api.module.ModulesSpecLoader
+import java.io.File
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
@@ -38,8 +39,11 @@ open class ModuleSpec(private val module: Module, private val modulesSpecLoader:
         sourceScopes.configure()
     }
 
+    /** Resolves a file relative to this module's directory. */
+    open fun file(path: String): File = module.file(path)
+
     open fun include(path: String) {
-        val file = module.file(path)
+        val file = file(path)
         log.info("Including: " + file.getAbsolutePath())
         modulesSpecLoader.loadToModule(file, module)
     }

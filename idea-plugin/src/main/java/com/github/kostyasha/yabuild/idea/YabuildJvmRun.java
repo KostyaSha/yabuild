@@ -32,6 +32,7 @@ import com.intellij.openapi.progress.util.ProgressIndicatorBase;
 import com.intellij.openapi.roots.ModuleRootManager;
 import com.intellij.openapi.roots.OrderEnumerator;
 import com.intellij.openapi.roots.ProjectRootManager;
+import com.intellij.openapi.project.Project;
 import com.intellij.openapi.util.Key;
 import com.intellij.openapi.util.SystemInfo;
 import com.intellij.openapi.util.io.FileUtil;
@@ -53,8 +54,10 @@ public final class YabuildJvmRun extends RunConfigurationExtension {
     private static final Key<PrepareTask> PREPARE = Key.create("YABuildPrepareJUnit");
     private static final Key<Prepared> CLASSPATH = Key.create("yabuild.jvm.classpath");
     private static final Set<String> IDEA_MAKE_STEPS = Set.of("Make", "MakeProject", "MakeNoErrorCheck");
-    private static final List<String> PROJECT_SCRIPTS = List.of("yabuild_project.kts", "yabuild_project.groovy");
-    private static final List<String> MODULE_SCRIPTS = List.of("yabuild_module.kts", "yabuild_module.groovy");
+    private static final List<String> PROJECT_SCRIPTS =
+            List.of("yabuild_project.kts", "yabuild_project.groovy", "yabuild_project.yaml", "yabuild_project.yml");
+    private static final List<String> MODULE_SCRIPTS =
+            List.of("yabuild_module.kts", "yabuild_module.groovy", "yabuild_module.yaml", "yabuild_module.yml");
 
     private record Source(Path root, List<String> arguments, String sdk) {}
     private record Prepared(long execution, Path directory, List<String> entries, Path suite) {}
@@ -84,10 +87,16 @@ public final class YabuildJvmRun extends RunConfigurationExtension {
             classpath.remove(entry);
             classpath.addFirst(entry);
         }
-        if (prepared.suite() != null && (parameters.getMainClass() == null
+        if (java instanceof JavaTestConfigurationBase && (parameters.getMainClass() == null
                 || "com.intellij.rt.junit.JUnitStarter".equals(parameters.getMainClass()))) {
             classpath.add(PathManager.getJarPathForClass(YabuildJUnitStarter.class));
-            parameters.getVMParametersList().addProperty(YabuildJUnitStarter.SUITE_PROPERTY, prepared.suite().toString());
+            if (prepared.suite() != null) {
+                parameters.getVMParametersList().addProperty(YabuildJUnitStarter.SUITE_PROPERTY, prepared.suite().toString());
+            }
+            if (entries.stream().map(entry -> Path.of(entry).getFileName())
+                    .noneMatch(name -> name != null && YabuildJUnitStarter.isVintageJar(name.toString()))) {
+                parameters.getVMParametersList().addProperty(YabuildJUnitStarter.EXCLUDE_IMPLICIT_VINTAGE, "true");
+            }
             parameters.setMainClass(YabuildJUnitStarter.class.getName());
         }
     }
@@ -262,7 +271,7 @@ public final class YabuildJvmRun extends RunConfigurationExtension {
                 var directories = Arrays.stream(modules)
                         .flatMap(candidate -> Arrays.stream(ModuleRootManager.getInstance(candidate).getContentRoots()))
                         .filter(VirtualFile::isInLocalFileSystem).distinct().toList();
-                var roots = directories.stream().map(YabuildJvmRun::root).filter(Objects::nonNull)
+                var roots = directories.stream().map(directory -> root(java.getProject(), directory)).filter(Objects::nonNull)
                         .distinct().toList();
                 if (roots.size() != 1) return null;
                 var args = new ArrayList<String>();
@@ -271,7 +280,7 @@ public final class YabuildJvmRun extends RunConfigurationExtension {
                     args.add("--module-dir");
                     args.add(directory.getPath());
                 }
-                return args.isEmpty() ? null : new Source(roots.get(0).toNioPath(), args, sdkHome);
+                return args.isEmpty() ? null : new Source(roots.get(0), args, sdkHome);
             }
 
             String className = java.getRunClass();
@@ -280,16 +289,19 @@ public final class YabuildJvmRun extends RunConfigurationExtension {
             var psiFile = type == null ? null : type.getContainingFile();
             var file = psiFile == null ? null : psiFile.getVirtualFile();
             if (file == null || !file.isInLocalFileSystem()) return null;
-            var root = root(file.getParent());
-            return root == null ? null : new Source(root.toNioPath(), List.of("--source", file.getPath()), sdkHome);
+            var root = root(java.getProject(), file);
+            return root == null ? null : new Source(root, List.of("--source", file.getPath()), sdkHome);
         });
     }
 
-    private static VirtualFile root(VirtualFile source) {
-        VirtualFile module = null;
-        for (var directory = source; directory != null; directory = directory.getParent()) {
-            if (hasScript(directory, PROJECT_SCRIPTS)) return directory;
-            if (module == null && hasScript(directory, MODULE_SCRIPTS)) module = directory;
+    private static Path root(Project project, VirtualFile source) {
+        Path synced = TaskGutterProvider.buildRootFor(project, source.toNioPath().toAbsolutePath().normalize());
+        if (synced != null) return synced;
+        Path module = null;
+        for (var directory = source.isDirectory() ? source : source.getParent();
+                directory != null; directory = directory.getParent()) {
+            if (hasScript(directory, PROJECT_SCRIPTS)) return directory.toNioPath();
+            if (module == null && hasScript(directory, MODULE_SCRIPTS)) module = directory.toNioPath();
         }
         return module;
     }

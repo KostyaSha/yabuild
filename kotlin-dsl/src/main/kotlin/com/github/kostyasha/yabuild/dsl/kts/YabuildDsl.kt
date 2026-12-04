@@ -99,6 +99,8 @@ class ModuleDsl internal constructor(
         moduleSpec.sourceScopes(configure)
     }
 
+    fun file(path: String): File = moduleSpec.file(path)
+
     fun include(path: String) {
         moduleSpec.include(path)
     }

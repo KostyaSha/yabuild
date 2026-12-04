@@ -615,7 +615,8 @@ public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
                     } else if (loading) {
                         sourceLayout = loadedLayout;
                         tasks.showTasks(root, paths, runConfigurations(root));
-                        TaskGutterProvider.publish(project, root, paths, declarations, moduleProjectRoots, TaskPanel.this::execute);
+                        TaskGutterProvider.publish(project, root, paths, declarations, moduleProjectRoots, loadedLayout,
+                                TaskPanel.this::execute);
                         distributionDocs = distribution.docs();
                         YabuildScriptClasspath.publish(project, root, distribution);
                         String summary = paths.size() + (paths.size() == 1 ? " task" : " tasks");

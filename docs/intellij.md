@@ -85,9 +85,10 @@ names these modules after their project-relative paths (for example, `//tools/te
 becomes `yabuild.tools.tests`). Sync renames previously generated modules that
 used the directory hash. Java and Kotlin directories in a `TEST` scope become
 test source roots, including named scopes such as `integrationTest`. Sync moves
-roots previously added by YABuild to the corresponding module and reports
-conflicts with manually configured roots. **Apply Source Layout** reapplies the
-last loaded scopes.
+roots previously added by YABuild and matching folders from IDEA's default
+source sets to the corresponding module. It reports conflicting source
+kinds and folders assigned to unrelated modules. **Apply Source Layout**
+reapplies the last loaded scopes.
 
 ## Build the ZIP
 

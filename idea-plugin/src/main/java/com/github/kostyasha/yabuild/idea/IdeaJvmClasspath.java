@@ -17,6 +17,7 @@ import com.intellij.openapi.roots.OrderRootType;
 import com.intellij.openapi.roots.ProjectRootManager;
 import com.intellij.openapi.util.SystemInfo;
 import com.intellij.openapi.util.io.FileUtil;
+import com.intellij.openapi.vfs.LocalFileSystem;
 import com.intellij.openapi.vfs.VfsUtil;
 import com.intellij.openapi.vfs.VfsUtilCore;
 
@@ -66,6 +67,8 @@ record IdeaJvmClasspath(Path root, Map<String, List<String>> main, Map<String, L
             if (module == null) continue;
             var urls = entry.getValue().getAsJsonArray().asList().stream()
                     .map(value -> Path.of(value.getAsString())).filter(Files::exists)
+                    // This sync can create the dependency JAR before IDEA's next VFS refresh.
+                    .filter(path -> LocalFileSystem.getInstance().refreshAndFindFileByNioFile(path) != null)
                     .map(VfsUtil::getUrlForLibraryRoot).distinct().toList();
             libraries.put(VfsUtilCore.pathToUrl(FileUtil.toSystemIndependentName(module.toString())), urls);
         }

@@ -34,6 +34,7 @@ class CompositeYamlProjectTest {
 
         assertThat(CLI.getCommandLine().execute("build", "-p", project.toString(), "--jobs", "2", "//:all")).isZero();
         assertThat(project.resolve("vendor/tools/.yabuild/write/result.txt")).hasContent("from YAML");
+        assertThat(project.resolve("vendor/tools/aux/.yabuild/ready/parameters.txt")).hasContent("from a YAML profile");
         assertThat(project.resolve("target/copied/result.txt")).hasContent("from YAML");
         assertThat(CLI.getCommandLine().execute("build", "-p", project.resolve("vendor/tools").toString(), "//:write")).isZero();
     }

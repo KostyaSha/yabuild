@@ -53,7 +53,43 @@ The CLI and tasks in the outer project can address `//lib:jar` or
 starts from that project's root. This lets the same scripts run standalone.
 For example, from the including project, use `./yabuildw build //lib:jar`.
 
-## YAML configuration
+## YAML parameter profiles
+
+Keep build parameters in a separate YAML file and load a named profile from
+your build script. For example, a module can define `parameters.yaml`:
+
+```yaml
+base:
+  outputName: application.jar
+  release: "17"
+development:
+  extends: base
+  outputName: development.jar
+```
+
+In `yabuild_module.kts`, use the resulting values as ordinary task inputs:
+
+```kotlin
+import com.github.kostyasha.yabuild.plugins.yaml_config.ConfigurationUtils.readProfile
+import com.github.kostyasha.yabuild.tasks.jvm.jvmJar
+
+val parameters = readProfile(file("parameters.yaml"), "development")
+tasks {
+    jvmJar("app") {
+        source = "src/main/java"
+        jarName = parameters.getValue("outputName") as String
+        release = parameters.getValue("release") as String
+    }
+}
+```
+
+`readProfile(file, name)` is also available to Groovy and Java. Profile
+inheritance merges nested mappings, and a profile can list multiple parents
+in `extends`. Later parents take precedence. Use `#include "common.yaml"`
+to share parameter definitions between files. Each including file can
+override definitions from its includes.
+
+## YAML build descriptions
 
 Use `yabuild_project.yaml` and `yabuild_module.yaml` with the YAML provider from
 the extensions module. The `.yml` suffix also works. A project and its

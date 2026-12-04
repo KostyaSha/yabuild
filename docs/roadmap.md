@@ -1,10 +1,5 @@
 # Roadmap
 
-## Known limitations
-
-- The legacy `.gdsl` descriptors provide limited code completion. The
-  IntelliJ IDEA plugin provides task navigation and DSL completion.
-
 ## Design decisions
 
 - `jvmJar` records runtime dependency paths in its manifest when the build

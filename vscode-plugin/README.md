@@ -31,4 +31,4 @@ npm test
 npm run package
 ```
 
-Select **Extensions: Install from VSIX…** and choose `vscode-plugin/target/yabuild-0.1.7.vsix`. Packaging uses Node.js 22.12 or newer and npm.
+Select **Extensions: Install from VSIX…** and choose the `vscode-plugin/target/yabuild-<version>.vsix` matching the YABuild version in `VERSION`. Packaging uses Node.js 22.12 or newer and npm.
