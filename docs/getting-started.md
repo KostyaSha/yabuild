@@ -46,7 +46,7 @@ For a shared project, use a published HTTPS distribution and its SHA-256.
 Commit `yabuildw`, `yabuildw.cmd`, and both files under `yabuild/wrapper/`.
 
 ```sh
-release_url=https://github.com/KostyaSha/yabuild/releases/download/v0.1.1/yabuild-0.1.1-bin.zip
+release_url=https://github.com/KostyaSha/yabuild/releases/download/v0.1.2/yabuild-0.1.2-bin.zip
 release_sha256=$(curl -fsSL "$release_url.sha256" | awk '{print $1}')
 ./yabuildw wrapper --distribution "$release_url" --sha256 "$release_sha256"
 ```
@@ -85,8 +85,8 @@ configuration providers they use.
 
 ## Build YABuild with YABuild
 
-In a fresh checkout, the wrapper downloads the pinned YABuild 0.1.1
-distribution, which supports top-level Kotlin project configuration.
+In a fresh checkout, the wrapper downloads the pinned YABuild 0.1.2
+distribution and checks its SHA-256 before extracting it.
 
 ```sh
 ./yabuildw build //:dist

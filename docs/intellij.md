@@ -4,7 +4,7 @@ Install the plugin ZIP via **Settings → Plugins → ⚙ → Install Plugin fro
 
 When the selected root of a trusted project contains an executable `yabuildw` (`yabuildw.cmd` on Windows), IDEA uses it for Sync, Run, Debug, and Force Rerun. The wrapper chooses the YABuild JAR and its classpath, including task and plugin JARs. It must forward the CLI arguments, including `--events-file`, and return the CLI exit code. For Debug, the wrapper must pass the inherited `JDK_JAVA_OPTIONS` to the YABuild JVM. A project without a wrapper uses the CLI bundled with the IDEA plugin.
 
-When working on the YABuild repository itself, the wrapper uses `target/yabuild/cli/yabuild.jar` when available. Refresh it with `./yabuildw build //:cli` or build `//idea-plugin:dist`. On a clean checkout, the terminal wrapper downloads the pinned YABuild 0.1.1 distribution. Set `YABUILD_BOOTSTRAP=1` to force the pinned release.
+When working on the YABuild repository itself, the wrapper uses `target/yabuild/cli/yabuild.jar` when available. Refresh it with `./yabuildw build //:cli` or build `//idea-plugin:dist`. On a clean checkout, the terminal wrapper downloads the pinned YABuild 0.1.2 distribution. Set `YABUILD_BOOTSTRAP=1` to force the pinned release.
 
 Open **View → Tool Windows → YABuild**. Click the **Sync** icon on the top toolbar to evaluate the open project's configuration and show its task tree. The selected project folder is the root. The root and submodules each have a **Tasks** group for their own tasks. **Choose folder…** loads a different YABuild root, including an example project inside a larger repository. IDEA remembers that directory for the project. Both actions evaluate the configuration scripts of the selected project.
 
