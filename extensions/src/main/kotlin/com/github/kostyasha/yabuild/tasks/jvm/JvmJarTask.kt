@@ -1,22 +1,27 @@
 package com.github.kostyasha.yabuild.tasks.jvm
 
+import com.github.kostyasha.yabuild.api.IdeApplicationTask
 import com.github.kostyasha.yabuild.api.Input
 import com.github.kostyasha.yabuild.api.Output
+import com.github.kostyasha.yabuild.api.TaskPath
 import com.github.kostyasha.yabuild.api.io.Product
 import com.github.kostyasha.yabuild.api.io.ProductsProvider
 import com.github.kostyasha.yabuild.api.module.SourceScope
+import com.github.kostyasha.yabuild.api.module.SourceScopeKind
 import com.github.kostyasha.yabuild.dsl.Task
 import com.github.kostyasha.yabuild.exceptions.YABuildException
 import com.github.kostyasha.yabuild.tasks.java.JarTask
 import java.io.File
 import java.io.IOException
+import java.net.URI
+import java.nio.file.Path
 import java.util.jar.Attributes
 import java.util.jar.JarFile
 import java.util.jar.Manifest
 
 /** Compiles JVM sources and packages the classes and resources. All paths are relative to the module. */
 @Task(JvmJarSpec::class)
-class JvmJarTask : JvmSourceTask() {
+class JvmJarTask : JvmSourceTask(), IdeApplicationTask {
     /** Directories whose contents are copied into the archive root. */
     @Input(required = false)
     var resources: List<String>? = null
@@ -24,11 +29,30 @@ class JvmJarTask : JvmSourceTask() {
     @Input(required = false)
     var jarName: String? = null
 
+    @Input(required = false)
+    var manifestClasspath: List<String> = emptyList()
+
     @Output
     lateinit var jar: Product
 
     @Input
     private val jarInputs = JarInputs(this)
+
+    override fun ideApplicationSourceRoots(): List<Path> {
+        val module = getModule()
+        val scopeName = otherProperties?.get("sourceScope") as? String ?: sourceScope
+        val scope = scopeName?.let(module::sourceScope)
+        if (scope?.kind == SourceScopeKind.TEST) return emptyList()
+        val base = module.dir("")
+        return ideSourceRoots(scope?.sources.orEmpty()).map { base.resolve(it).toPath() }
+    }
+
+    override fun ideApplicationClasspathTasks(): List<String> {
+        val references = (otherProperties?.get("moduleJars") as? List<*>)?.filterIsInstance<String>() ?: moduleJars
+        return references.map { TaskPath.parse(getModule(), it).fullPath }
+    }
+
+    override fun ideApplicationLibraries(): List<Path> = libraries(getModule().dir("").absoluteFile).map(File::toPath)
 
     override fun doBuild() {
         try {
@@ -51,7 +75,7 @@ class JvmJarTask : JvmSourceTask() {
         val output = file(jarName ?: "$moduleName.jar").absoluteFile
         val entries = classes.walkTopDown().filter { it.isFile }.sortedBy { it.path }
             .map { Product.newProduct(it, it.relativeTo(classes).invariantSeparatorsPath) }.toList()
-        jar = writeJvmJar(entries, output, file("default-manifest.mf"))
+        jar = writeJvmJar(entries, output, file("default-manifest.mf"), manifestClasspath)
     }
 
     private fun resourceDirectories(base: File, scope: SourceScope?): List<File> =
@@ -70,7 +94,7 @@ class JvmJarTask : JvmSourceTask() {
                 fun record(kind: String, file: File) {
                     val path = file.absoluteFile.normalize()
                     val fingerprint = fingerprints.getOrPut(path) { fingerprintInput(Product.newProduct(path)) }
-                    add(Product.newProduct(path, "$kind/${path.invariantSeparatorsPath}")
+                    add(Product.newProduct(path, "$kind/${module.jarInputPath(path)}")
                         .copyFingerprintFrom(fingerprint))
                 }
 
@@ -108,11 +132,25 @@ class JvmJarTask : JvmSourceTask() {
     }
 }
 
-internal fun writeJvmJar(entries: List<Product>, output: File, defaultManifestFile: File): Product {
+internal fun writeJvmJar(
+    entries: List<Product>, output: File, defaultManifestFile: File, manifestClasspath: List<String> = emptyList()
+): Product {
     output.parentFile.mkdirs()
-    val manifest = entries.firstOrNull { it.dst == JarFile.MANIFEST_NAME } ?: run {
-        val contents = Manifest()
-        contents.mainAttributes[Attributes.Name.MANIFEST_VERSION] = "1.0"
+    val existing = entries.firstOrNull { it.dst == JarFile.MANIFEST_NAME }
+    val manifest = if (existing != null && manifestClasspath.isEmpty()) existing else {
+        val contents = existing?.srcFile?.inputStream()?.use(::Manifest) ?: Manifest()
+        val attributes = contents.mainAttributes
+        attributes.putIfAbsent(Attributes.Name.MANIFEST_VERSION, "1.0")
+        if (manifestClasspath.isNotEmpty()) {
+            val paths = manifestClasspath.map { path ->
+                require(path.isNotBlank() && !path.startsWith('/') && ':' !in path && '\\' !in path) {
+                    "Manifest classpath entry must be a relative path with '/' separators: '$path'"
+                }
+                URI(null, null, path, null).toASCIIString()
+            }
+            val prior = attributes.getValue(Attributes.Name.CLASS_PATH).orEmpty().split(Regex("\\s+")).filter(String::isNotEmpty)
+            attributes[Attributes.Name.CLASS_PATH] = (prior + paths).distinct().joinToString(" ")
+        }
         defaultManifestFile.outputStream().use(contents::write)
         Product.newProduct(defaultManifestFile, JarFile.MANIFEST_NAME)
     }

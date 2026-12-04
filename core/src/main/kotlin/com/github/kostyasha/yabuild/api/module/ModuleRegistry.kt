@@ -19,6 +19,13 @@ open class ModuleRegistry(project: Project) {
 
     // module fullpath -> module object
     open val allModules: MutableMap<String, Module> = ConcurrentHashMap<String, Module>()
+    private val moduleProjects = mutableMapOf<String, Project>()
+
+    @Synchronized
+    internal fun setModuleProject(path: String, owner: Project) {
+        val previous = moduleProjects.putIfAbsent(path, owner)
+        if (previous != null && previous !== owner) throw YABuildException("Duplicate project or module path '$path'")
+    }
 
     /**
      * One module may want modify something in other module.
@@ -44,8 +51,9 @@ open class ModuleRegistry(project: Project) {
     open fun getOrCreateModule(moduleFullPath: String): Module {
         val path = TaskPathResolver.normalizeToAbsolutePath(moduleFullPath)
         return allModules.getOrPut(path) {
-            val relative = path.removePrefix("//")
-            Module(TaskPathResolver.getChild(relative), project, project.dir(relative)).also { it.setPath(path) }
+            val owner = moduleProjects[path] ?: project
+            val relative = path.removePrefix(owner.rootModulePath).trimStart('/')
+            Module(TaskPathResolver.getChild(relative), owner, owner.dir(relative)).also { it.setPath(path) }
         }
     }
 

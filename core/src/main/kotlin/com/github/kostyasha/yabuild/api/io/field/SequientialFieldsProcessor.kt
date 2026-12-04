@@ -97,6 +97,14 @@ open class SequientialFieldsProcessor(fieldChanges: MutableSet<FieldChange>) : F
             }
         }
 
+        if (fieldObject is Number || fieldObject is Enum<*>) {
+            return when {
+                oldValue == null -> ChangeStatus.NEW
+                oldValue == fieldObject -> ChangeStatus.UPTODATE
+                else -> ChangeStatus.CHANGED
+            }
+        }
+
         throw IllegalStateException("Field '" + fieldName + "' unknown FieldChange type: '" + fieldObject.javaClass.getName() + "'!")
     }
 

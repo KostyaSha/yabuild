@@ -51,6 +51,7 @@ open class JvmCompileSpec(task: TaskInstance) : TaskSpec(task) {
 class JvmJarSpec(task: TaskInstance) : JvmCompileSpec(task) {
     var resources by input(JvmJarTask::resources, null)
     var jarName by input(JvmJarTask::jarName, null)
+    var manifestClasspath by input(JvmJarTask::manifestClasspath, emptyList())
 }
 
 class FatJarSpec(task: TaskInstance) : TaskSpec(task) {

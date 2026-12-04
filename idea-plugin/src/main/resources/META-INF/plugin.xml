@@ -14,8 +14,10 @@
     <description>Load YABuild tasks and run them with per-task output in the Build window.</description>
     <extensions defaultExtensionNs="com.intellij">
         <configurationType implementation="com.github.kostyasha.yabuild.idea.YabuildRunConfigurationType"/>
+        <runConfigurationExtension implementation="com.github.kostyasha.yabuild.idea.YabuildJvmRun"/>
+        <stepsBeforeRunProvider implementation="com.github.kostyasha.yabuild.idea.YabuildJvmRun$Provider"/>
         <fileType name="YABuild" language="YABuild" implementationClass="com.github.kostyasha.yabuild.idea.YabuildFileType"
-                  fieldName="INSTANCE" fileNames="yabuild_project.kts;yabuild_module.kts;yabuild_project.groovy;yabuild_module.groovy"/>
+                  fieldName="INSTANCE" fileNames="yabuild_project.groovy;yabuild_module.groovy"/>
         <lang.parserDefinition language="YABuild" implementationClass="com.github.kostyasha.yabuild.idea.YabuildParserDefinition"/>
         <lang.syntaxHighlighterFactory language="YABuild" implementationClass="com.github.kostyasha.yabuild.idea.YabuildSyntaxHighlighter"/>
         <completion.contributor language="YABuild" implementationClass="com.github.kostyasha.yabuild.idea.YabuildCompletionContributor"/>
@@ -24,7 +26,12 @@
         <codeInsight.lineMarkerProvider language="YABuild" implementationClass="com.github.kostyasha.yabuild.idea.TaskGutterProvider"/>
         <codeInsight.lineMarkerProvider language="Groovy" implementationClass="com.github.kostyasha.yabuild.idea.TaskGutterProvider"/>
         <codeInsight.lineMarkerProvider language="kotlin" implementationClass="com.github.kostyasha.yabuild.idea.TaskGutterProvider"/>
+        <codeInsight.lineMarkerProvider language="yaml" implementationClass="com.github.kostyasha.yabuild.idea.TaskGutterProvider"/>
         <toolWindow id="YABuild" anchor="right" icon="AllIcons.Toolwindows.ToolWindowBuild"
                     factoryClass="com.github.kostyasha.yabuild.idea.TasksToolWindow"/>
     </extensions>
+    <projectListeners>
+        <listener class="com.github.kostyasha.yabuild.idea.YabuildJvmRun$Listener"
+                  topic="com.intellij.execution.ExecutionListener"/>
+    </projectListeners>
 </idea-plugin>

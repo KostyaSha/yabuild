@@ -20,6 +20,15 @@ The same registration in `yabuild_project.groovy` uses
 import. The optional `named` value is available to the implementation as
 its service name.
 
+## Build lifecycle
+
+Override `buildStarted(BuildPlan)` and `buildFinished(BuildPlan, Throwable?)`
+to observe execution. Both callbacks run on the build command's thread.
+Check `plan.result` for `FAIL` to handle failed tasks. The optional exception
+is present when the plan executor itself throws. YABuild reports callback
+exceptions in the build log and preserves the plan result. Included projects
+receive callbacks when their tasks participate in the plan.
+
 ## Clean
 
 `CleanProjectPlugin` adds a `clean` task to each module and `//:cleanAll` to

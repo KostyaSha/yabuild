@@ -17,7 +17,7 @@ import java.util.List;
 public final class YabuildDocumentationProvider implements DocumentationTargetProvider {
     @Override
     public @NotNull List<? extends DocumentationTarget> documentationTargets(@NotNull PsiFile file, int offset) {
-        if (file.getLanguage() != YabuildFileType.LANGUAGE) return List.of();
+        if (!YabuildScript.supports(file)) return List.of();
         var script = YabuildScript.of(file);
         var token = script.tokenAt(offset);
         if (token == null) return List.of();

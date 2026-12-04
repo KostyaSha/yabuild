@@ -1,8 +1,11 @@
 package com.github.kostyasha.yabuild.commands
 
+import com.github.kostyasha.yabuild.api.Input
 import com.github.kostyasha.yabuild.api.Project
 import com.github.kostyasha.yabuild.api.SelectableTestTask
 import com.github.kostyasha.yabuild.api.TaskResult
+import com.github.kostyasha.yabuild.api.io.StringProvider
+import com.github.kostyasha.yabuild.api.io.StringsProvider
 import com.github.kostyasha.yabuild.build.BuildPlan
 import com.github.kostyasha.yabuild.build.ParallelBuildPlanExecutor
 import com.github.kostyasha.yabuild.build.failureEvent
@@ -16,12 +19,15 @@ import com.github.kostyasha.yabuild.logging.ConsoleMode
 import java.io.File
 import java.io.OutputStreamWriter
 import java.io.Writer
+import java.lang.reflect.Modifier
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardOpenOption
 import java.util.concurrent.Callable
 import java.util.concurrent.TimeUnit
+import org.apache.commons.lang3.ClassUtils
+import org.apache.commons.lang3.reflect.FieldUtils
 import picocli.CommandLine
 
 @CommandLine.Command(name = "build", mixinStandardHelpOptions = true, description = ["Build the selected tasks"])
@@ -38,6 +44,10 @@ open class BuildCmd : Callable<Int> {
     @CommandLine.Option(names = ["--test-id"], paramLabel = "ID",
         description = ["Run only the specified test in the target test task."])
     private var testId: String? = null
+
+    @CommandLine.Option(names = ["--input"], paramLabel = "//MODULE:TASK.FIELD=VALUE",
+        description = ["Override a task input for this build. Repeatable."])
+    private var inputOverrides = mutableListOf<String>()
 
     @CommandLine.Option(names = ["-p", "--projectPath"], description = ["Project root"])
     private var projectPath = ""
@@ -153,13 +163,62 @@ open class BuildCmd : Callable<Int> {
                 ?: throw CommandLine.ParameterException(spec.commandLine(), "Task $path does not support --test-id")
             task.selectTest(id)
         }
-        if (taskPaths.size == 1) return project.startTask(taskPaths.single())
-
-        val registered = project.mGraph.graph.vertexSet().associateBy { it.fullPath }
-        val roots = targets.map { path ->
-            registered[path] ?: throw CommandLine.ParameterException(spec.commandLine(), "Unknown task: $path")
+        val plan = if (taskPaths.size == 1) {
+            project.createBuildPlan(taskPaths.single())
+        } else {
+            val registered = project.mGraph.graph.vertexSet().associateBy { it.fullPath }
+            val roots = targets.map { path ->
+                registered[path] ?: throw CommandLine.ParameterException(spec.commandLine(), "Unknown task: $path")
+            }
+            project.planForGraph(project.mGraph.getSubGraphForTasks(roots))
         }
-        val plan = project.planForGraph(project.mGraph.getSubGraphForTasks(roots))
+        applyInputOverrides(plan)
         return project.executePlan(plan)
     }
+
+    private fun applyInputOverrides(plan: BuildPlan) {
+        if (inputOverrides.isEmpty()) return
+        val tasks = plan.buildOrder.associateBy { it.getFullPath() }
+        for (argument in inputOverrides) {
+            val separator = argument.indexOf('=')
+            val name = argument.substringBefore('=')
+            val taskSeparator = name.lastIndexOf(':')
+            val fieldSeparator = name.lastIndexOf('.')
+            if (separator < 0 || !name.startsWith("//") || taskSeparator < 2 ||
+                fieldSeparator <= taskSeparator + 1 || fieldSeparator == name.lastIndex
+            ) {
+                throw inputError("Expected --input //MODULE:TASK.FIELD=VALUE")
+            }
+            val path = name.substring(0, fieldSeparator)
+            val fieldName = name.substring(fieldSeparator + 1)
+            val task = tasks[path] ?: throw inputError("Task $path is not in this build plan")
+            val field = FieldUtils.getField(task.javaClass, fieldName, true)
+                ?.takeIf { it.isAnnotationPresent(Input::class.java) &&
+                    !Modifier.isStatic(it.modifiers) && !Modifier.isFinal(it.modifiers) }
+                ?: throw inputError("$name is not a configurable task input")
+            val value = parseInputValue(name, field.type, argument.substring(separator + 1))
+            task.otherProperties = task.otherProperties.orEmpty().toMutableMap().apply { put(fieldName, value) }
+        }
+    }
+
+    private fun parseInputValue(name: String, fieldType: Class<*>, text: String): Any {
+        val type = ClassUtils.primitiveToWrapper(fieldType)
+        val value = when (type) {
+            String::class.java, StringProvider::class.java, StringsProvider::class.java -> text
+            java.lang.Boolean::class.java -> text.toBooleanStrictOrNull()
+            java.lang.Byte::class.java -> text.toByteOrNull()
+            java.lang.Short::class.java -> text.toShortOrNull()
+            java.lang.Integer::class.java -> text.toIntOrNull()
+            java.lang.Long::class.java -> text.toLongOrNull()
+            java.lang.Float::class.java -> text.toFloatOrNull()
+            java.lang.Double::class.java -> text.toDoubleOrNull()
+            else -> {
+                if (!type.isEnum) throw inputError("$name has unsupported CLI input type ${type.typeName}")
+                type.enumConstants.firstOrNull { (it as Enum<*>).name == text }
+            }
+        }
+        return value ?: throw inputError("$name expects a value of type ${type.simpleName}")
+    }
+
+    private fun inputError(message: String) = CommandLine.ParameterException(spec.commandLine(), message)
 }

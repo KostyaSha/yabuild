@@ -17,7 +17,6 @@ import com.github.kostyasha.yabuild.dsl.TaskSpec
 import com.github.kostyasha.yabuild.plugins.module.TasksModulePlugin.TasksDSL
 import com.github.kostyasha.yabuild.tasks.ProductsScriptedTask
 import com.github.kostyasha.yabuild.tasks.ScriptedTask
-import com.github.kostyasha.yabuild.utils.TaskPathResolver
 import java.lang.reflect.InvocationTargetException
 import java.net.URL
 import java.util.ArrayList
@@ -313,7 +312,7 @@ open class TasksModulePlugin(name: String?, module: Module, moduleRegistry: Modu
                 ti.taskClass = taskClass
             }
 
-            ti.declaration = TaskDeclaration.capture(module.project.projectDir)
+            ti.declaration = TaskDeclaration.capture(module.project.buildRootDirectory)
             ti.declaration?.line?.let { module.lineMapping[taskName] = it }
             val annotation = taskClass.getAnnotation<Task>(Task::class.java)
             val specClass: Class<out TaskSpec> = annotation.value.java
@@ -383,7 +382,7 @@ open class TasksModulePlugin(name: String?, module: Module, moduleRegistry: Modu
         ) {
             if (taskPath.startsWith("//")) {
                 // TaskInstance from other module may not exist because other module is not loaded yet.
-                val modifyAction = ModifyAction(module, taskPath, closure)
+                val modifyAction = ModifyAction(module, TaskPath.parse(module, taskPath).fullPath, closure)
                 module.addModifyAction(modifyAction)
             } else {
                 // for local task we can modification apply
@@ -401,9 +400,9 @@ open class TasksModulePlugin(name: String?, module: Module, moduleRegistry: Modu
         open fun named(taskPath: String): TaskInstance {
             val taskInstance: TaskInstance?
             if (taskPath.startsWith("//")) {
-                val node = TaskPathResolver.fromTaskPath(taskPath)
+                val node = TaskPath.parse(module, taskPath)
                 // first we need to get module from module registry
-                val taskModule = moduleRegistry.getOrCreateModule(node.modulePath!!)
+                val taskModule = moduleRegistry.getOrCreateModule(node.path!!)
 
                 taskInstance = taskModule.tasksPlugin.DSL.named(node.taskName!!)
             } else {

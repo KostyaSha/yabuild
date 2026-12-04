@@ -45,25 +45,24 @@ final class IdeaSourceLayout {
     private record LayoutChange(String url, Kind kind) {}
     record Result(int modulesCreated, int added, int removed, int conflicts) {}
 
-    private final List<Path> moduleDirectories;
+    private final Map<Path, String> moduleDirectories;
     private final List<Root> roots;
 
-    private IdeaSourceLayout(List<Path> moduleDirectories, List<Root> roots) {
+    private IdeaSourceLayout(Map<Path, String> moduleDirectories, List<Root> roots) {
         this.moduleDirectories = moduleDirectories;
         this.roots = roots;
     }
 
-    static IdeaSourceLayout read(Path directory, JsonObject scopes) {
-        var modules = new ArrayList<Path>();
+    static IdeaSourceLayout read(Path directory, JsonObject scopes, JsonObject directories) {
+        var modules = new java.util.TreeMap<Path, String>();
         var roots = new ArrayList<Root>();
         var buildRoot = directory.toAbsolutePath().normalize();
         for (var entry : scopes.entrySet()) {
-            if (!entry.getKey().startsWith("//")) continue;
-            Path module = buildRoot.resolve(entry.getKey().substring(2)).normalize();
-            if (!module.startsWith(buildRoot)) continue;
+            Path module = moduleDirectory(buildRoot, entry.getKey(), directories);
+            if (module == null) continue;
             var moduleScopes = entry.getValue().getAsJsonArray();
             if (moduleScopes.isEmpty()) continue;
-            modules.add(module);
+            modules.putIfAbsent(module, entry.getKey());
             for (var element : moduleScopes) {
                 var scope = element.getAsJsonObject();
                 boolean test = scope.get("kind").getAsString().equals("TEST");
@@ -72,7 +71,17 @@ final class IdeaSourceLayout {
                 append(roots, module, scope, "resources", test ? Kind.TEST_RESOURCES : Kind.RESOURCES);
             }
         }
-        return new IdeaSourceLayout(modules.stream().distinct().sorted().toList(), List.copyOf(roots));
+        return new IdeaSourceLayout(modules, List.copyOf(roots));
+    }
+
+    static Path moduleDirectory(Path root, String module, JsonObject directories) {
+        if (!module.startsWith("//")) return null;
+        if (directories != null && directories.has(module)) {
+            var directory = Path.of(directories.get(module).getAsString());
+            return directory.isAbsolute() ? directory.normalize() : null;
+        }
+        var directory = root.resolve(module.substring(2)).normalize();
+        return directory.startsWith(root) ? directory : null;
     }
 
     private static void append(List<Root> roots, Path module, JsonObject scope, String key, Kind kind) {
@@ -138,20 +147,20 @@ final class IdeaSourceLayout {
         }
 
         int modulesCreated = 0;
-        var buildRoot = directory.toAbsolutePath().normalize();
         String projectPath = project.getBasePath();
         var ideaDirectory = projectPath == null ? null : Path.of(projectPath, ".idea");
-        for (Path moduleDirectory : moduleDirectories) {
+        for (var moduleEntry : moduleDirectories.entrySet()) {
             if (ideaDirectory == null) break;
+            var moduleDirectory = moduleEntry.getKey();
             String moduleUrl = url(moduleDirectory);
             var entry = content.get(moduleUrl);
             if (entry == null) {
-                String name = reserveModuleName(moduleNames, buildRoot, moduleDirectory);
+                String name = reserveModuleName(moduleNames, moduleEntry.getValue());
                 content.put(moduleUrl, addModule(manager, ideaDirectory, name, moduleUrl));
                 modulesCreated++;
             } else if (isLegacyModule(entry.module(), ideaDirectory, moduleDirectory)) {
                 String oldName = entry.module().getName();
-                String name = reserveModuleName(moduleNames, buildRoot, moduleDirectory);
+                String name = reserveModuleName(moduleNames, moduleEntry.getValue());
                 renameModule(manager, entry.module(), name);
                 moduleNames.remove(oldName);
             }
@@ -261,15 +270,13 @@ final class IdeaSourceLayout {
         changes.computeIfAbsent(owner, ignored -> new ArrayList<>()).add(change);
     }
 
-    private static String moduleName(Path buildRoot, Path directory) {
-        if (buildRoot.equals(directory)) return "yabuild";
-        var name = new StringBuilder("yabuild");
-        for (Path segment : buildRoot.relativize(directory)) name.append('.').append(segment);
-        return PathUtilRt.suggestFileName(name.toString(), true, false);
+    private static String moduleName(String path) {
+        if (path.equals("//")) return "yabuild";
+        return PathUtilRt.suggestFileName("yabuild." + path.substring(2).replace('/', '.'), true, false);
     }
 
-    private static String reserveModuleName(Set<String> used, Path buildRoot, Path directory) {
-        String base = moduleName(buildRoot, directory);
+    private static String reserveModuleName(Set<String> used, String path) {
+        String base = moduleName(path);
         String name = base;
         for (int suffix = 2; !used.add(name); suffix++) name = base + "-" + suffix;
         return name;

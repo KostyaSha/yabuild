@@ -35,6 +35,8 @@ import com.intellij.openapi.progress.ProgressIndicator;
 import com.intellij.openapi.progress.Task;
 import com.intellij.openapi.project.DumbAware;
 import com.intellij.openapi.project.Project;
+import com.intellij.openapi.fileEditor.OpenFileDescriptor;
+import com.intellij.openapi.vfs.JarFileSystem;
 import com.intellij.openapi.vfs.LocalFileSystem;
 import com.intellij.openapi.wm.ToolWindow;
 import com.intellij.openapi.wm.ToolWindowFactory;
@@ -82,6 +84,7 @@ public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
         private final JBTextField jobs = new JBTextField(4);
         private final JBLabel status = new JBLabel();
         private IdeaSourceLayout sourceLayout;
+        private Path distributionDocs;
         private boolean busy;
         private volatile boolean disposed;
 
@@ -90,7 +93,7 @@ public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
             this.project = project;
             String saved = PropertiesComponent.getInstance(project).getValue("yabuild.root", project.getBasePath());
             if (saved != null) directory = Path.of(saved);
-            AnAction sync = action("Sync", "Reload YABuild tasks and update IntelliJ source roots", AllIcons.Actions.Refresh,
+            AnAction sync = action("Sync", "Reload YABuild tasks, source roots and JVM classpaths", AllIcons.Actions.Refresh,
                     () -> directory != null, () -> execute(null, false));
             AnAction folder = action("Choose Folder…", "Choose a YABuild project folder", AllIcons.Actions.MenuOpen,
                     () -> true, this::chooseFolder);
@@ -100,7 +103,9 @@ public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
             AnAction importLayout = action("Apply Source Layout", "Apply YABuild source roots to IntelliJ modules",
                     AllIcons.Actions.EditSource, () -> directory != null && sourceLayout != null
                             && sourceLayout.canApply(project, directory), this::applySourceLayout);
-            var group = new DefaultActionGroup(sync, autoSyncAction(), explainAction(), folder, importLayout);
+            AnAction documentation = action("YABuild Documentation", "Open the documentation for the active YABuild distribution",
+                    AllIcons.FileTypes.Markdown, () -> distributionDocs != null, this::openDistributionDocs);
+            var group = new DefaultActionGroup(sync, autoSyncAction(), explainAction(), folder, importLayout, documentation);
             group.addSeparator();
             group.add(run);
             group.add(debug);
@@ -153,6 +158,17 @@ public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
             refreshRunConfigurations();
             watchDirectory();
             if (autoSync != null) autoSync.request();
+        }
+
+        private void openDistributionDocs() {
+            var docs = distributionDocs;
+            if (docs == null) return;
+            var file = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(docs);
+            if (file != null && docs.getFileName().toString().endsWith(".zip")) {
+                var archive = JarFileSystem.getInstance().getJarRootForLocalFile(file);
+                file = archive == null ? null : archive.findChild("README.md");
+            }
+            if (file != null) new OpenFileDescriptor(project, file).navigate(true);
         }
 
         private AnAction declarationAction() {
@@ -368,6 +384,7 @@ public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
                     project, this, initial, selected -> {
                         directory = selected.toNioPath();
                         sourceLayout = null;
+            distributionDocs = null;
                         watchDirectory();
                         TaskGutterProvider.clear(project);
                         PropertiesComponent.getInstance(project).setValue("yabuild.root", directory.toString());
@@ -550,7 +567,11 @@ public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
             new Task.Backgroundable(project, title, true) {
                 private List<String> paths;
                 private Map<String, TaskSource> declarations;
+                private Map<String, String> moduleProjectRoots;
                 private IdeaSourceLayout loadedLayout;
+                private IdeaJvmClasspath jvmClasspath;
+                private boolean jvmClasspathFailed;
+                private YabuildScriptDistribution distribution;
                 private String failure;
 
                 @Override
@@ -562,7 +583,20 @@ public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
                         paths = build.await(() -> disposed || project.isDisposed());
                         if (loading) {
                             declarations = session.declarations;
+                            moduleProjectRoots = session.moduleProjectRoots;
                             loadedLayout = session.sourceLayout;
+                            distribution = YabuildScriptDistribution.resolve(root, session.scriptClasspath, true);
+                            if (mode != Mode.AUTO_SYNC && loadedLayout != null) {
+                                try {
+                                    indicator.setText("Resolving YABuild JVM classpaths");
+                                    jvmClasspath = IdeaJvmClasspath.load(project, root, indicator);
+                                } catch (ProcessCanceledException e) {
+                                    throw e;
+                                } catch (Exception e) {
+                                    jvmClasspathFailed = true;
+                                    LOG.warn("Could not resolve YABuild JVM classpaths for " + root, e);
+                                }
+                            }
                         }
                     } catch (ProcessCanceledException e) {
                         session.abort(null);
@@ -581,10 +615,21 @@ public final class TasksToolWindow implements ToolWindowFactory, DumbAware {
                     } else if (loading) {
                         sourceLayout = loadedLayout;
                         tasks.showTasks(root, paths, runConfigurations(root));
-                        TaskGutterProvider.publish(project, root, paths, declarations, TaskPanel.this::execute);
+                        TaskGutterProvider.publish(project, root, paths, declarations, moduleProjectRoots, TaskPanel.this::execute);
+                        distributionDocs = distribution.docs();
+                        YabuildScriptClasspath.publish(project, root, distribution);
                         String summary = paths.size() + (paths.size() == 1 ? " task" : " tasks");
                         String layoutSummary = applySourceLayout(root, loadedLayout);
                         if (layoutSummary != null) summary += " · " + layoutSummary;
+                        if (jvmClasspath != null) {
+                            try {
+                                jvmClasspath.apply(project);
+                            } catch (RuntimeException e) {
+                                jvmClasspathFailed = true;
+                                LOG.warn("Could not apply YABuild JVM classpaths for " + root, e);
+                            }
+                        }
+                        if (jvmClasspathFailed) summary += " · Could not import JVM classpaths";
                         status.setText(summary);
                         status.setToolTipText(summary);
                     } else {

@@ -11,7 +11,8 @@ import picocli.CommandLine.Command
 import kotlin.system.exitProcess
 
 @Command(
-    subcommands = [BuildCmd::class, ListTasksCmd::class, GraphCmd::class, TaskStateCmd::class],
+    subcommands = [BuildCmd::class, ListTasksCmd::class, GraphCmd::class, TaskStateCmd::class,
+        PrepareTestCmd::class, TestClasspathsCmd::class, PrepareApplicationCmd::class, JvmClasspathsCmd::class],
     mixinStandardHelpOptions = true
 )
 open class CLI {

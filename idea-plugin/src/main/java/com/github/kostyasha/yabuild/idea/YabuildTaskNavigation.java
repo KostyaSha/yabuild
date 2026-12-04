@@ -9,10 +9,10 @@ import org.jetbrains.annotations.Nullable;
 public final class YabuildTaskNavigation implements GotoDeclarationHandler {
     @Override
     public PsiElement @Nullable [] getGotoDeclarationTargets(PsiElement source, int offset, Editor editor) {
-        if (source == null || source.getLanguage() != YabuildFileType.LANGUAGE) return null;
+        if (source == null || !YabuildScript.supports(source.getContainingFile())) return null;
         var file = source.getContainingFile();
         var script = YabuildScript.of(file);
-        var token = script.tokenAt(source.getTextOffset());
+        var token = script.tokenAt(offset);
         if (token == null) return null;
 
         PsiElement target;

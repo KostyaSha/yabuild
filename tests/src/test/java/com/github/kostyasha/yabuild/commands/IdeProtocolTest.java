@@ -2,6 +2,7 @@ package com.github.kostyasha.yabuild.commands;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.github.kostyasha.yabuild.test.TempDirResourcesFactory;
 import com.github.kostyasha.yabuild.test.TestResources;
 import org.junit.jupiter.api.Test;
@@ -33,7 +34,11 @@ class IdeProtocolTest {
         Path file = root.resolve("events");
         assertThat(CLI.getCommandLine().execute("list", "-p", root.toString(), "--events-file", file.toString())).isZero();
         var records = records(file);
-        assertThat(records.get(records.size() - 1)).isEqualTo(JSON.readTree("""
+        var listed = (ObjectNode) records.get(records.size() - 1);
+        var scriptClasspath = listed.remove("scriptClasspath");
+        assertThat(scriptClasspath.isArray()).isTrue();
+        assertThat(scriptClasspath).isNotEmpty().allSatisfy(entry -> assertThat(Path.of(entry.asText())).isAbsolute());
+        assertThat(listed).isEqualTo(JSON.readTree("""
                 {"type":"tasks","paths":["//:item","//sub:item","//sub:other"],"declarations":{
                   "//:item":{"file":"yabuild_module.groovy","line":1},
                   "//sub:item":{"file":"sub/shared.groovy","line":2},

@@ -4,6 +4,7 @@ import com.github.kostyasha.yabuild.api.AbstractTask
 import com.github.kostyasha.yabuild.api.Input
 import com.github.kostyasha.yabuild.api.Output
 import com.github.kostyasha.yabuild.api.io.Product
+import com.github.kostyasha.yabuild.api.io.ProductsProvider
 import com.github.kostyasha.yabuild.dsl.Task
 import com.github.kostyasha.yabuild.exceptions.YABuildException
 import java.io.File
@@ -38,18 +39,14 @@ class FatJarTask : AbstractTask() {
     @Output
     lateinit var jar: Product
 
-    override val isAlwaysRun: Boolean get() = true
+    @Input
+    private val inputJars = MergeInputs(this)
 
     override fun doBuild() {
-        val module = getModule()
-        val base = module.dir("").absoluteFile
-        val inputs = module.jarProducts(moduleJars) + archives.map { base.resolve(it) } +
-            classpathFile?.let { module.jarClasspath(it) }.orEmpty()
-        if (inputs.isEmpty()) throw YABuildException("At least one input JAR is required")
         val target = file(jarName)
         try {
             target.parentFile.mkdirs()
-            assemble(target, inputs)
+            assemble(target, inputJars.get().map(Product::srcFile))
             jar = Product.newProduct(target).fingerprint()
         } catch (e: IOException) {
             throw YABuildException(e)
@@ -99,6 +96,30 @@ class FatJarTask : AbstractTask() {
     private fun skip(name: String): Boolean =
         name == JarFile.MANIFEST_NAME || name == "META-INF/INDEX.LIST" || name == "module-info.class" ||
             versionedModule.matches(name) || signature.matches(name)
+
+    private class MergeInputs(@Transient private val owner: FatJarTask) : ProductsProvider(owner, null) {
+        override fun build(): ProductsProvider {
+            val module = owner.getModule()
+            val base = module.dir("").absoluteFile
+            val jars = module.jarProducts(owner.moduleJars) + owner.archives.map(base::resolve) +
+                owner.classpathFile?.let(module::jarClasspath).orEmpty()
+            if (jars.isEmpty()) throw YABuildException("At least one input JAR is required")
+            // For duplicate entries the first archive wins, so the position is part of each input key.
+            products = jars.mapIndexedTo(ArrayList(jars.size)) { index, file ->
+                val path = file.absoluteFile
+                fingerprintInput(Product.newProduct(path, "jar[$index]/${module.jarInputPath(path)}"))
+            }
+            return this
+        }
+
+        override fun describeProduct(product: Product): String {
+            val path = product.srcFile
+            val base = owner.getModule().dir("").absoluteFile
+            return (path.relativeToOrNull(base) ?: path).invariantSeparatorsPath
+        }
+
+        private fun writeReplace(): Any = ProductsProvider(owner, products)
+    }
 
     private companion object {
         val versionedModule = Regex("META-INF/versions/[^/]+/module-info\\.class")

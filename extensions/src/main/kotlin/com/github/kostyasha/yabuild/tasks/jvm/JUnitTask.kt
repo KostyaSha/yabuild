@@ -2,6 +2,7 @@ package com.github.kostyasha.yabuild.tasks.jvm
 
 import com.github.kostyasha.testrunner.JUnitRunner
 import com.github.kostyasha.testrunner.TestEvent
+import com.github.kostyasha.yabuild.api.IdeTestTask
 import com.github.kostyasha.yabuild.api.Input
 import com.github.kostyasha.yabuild.api.SelectableTestTask
 import com.github.kostyasha.yabuild.api.TaskInstance
@@ -14,6 +15,7 @@ import com.github.kostyasha.yabuild.logging.BuildEvent
 import com.github.kostyasha.yabuild.tasks.input
 import java.io.File
 import java.io.IOException
+import java.nio.file.Path
 import java.util.function.Consumer
 
 fun TasksDsl.junit(name: String, configure: JUnitSpec.() -> Unit = {}): TaskInstance =
@@ -21,7 +23,7 @@ fun TasksDsl.junit(name: String, configure: JUnitSpec.() -> Unit = {}): TaskInst
 
 /** Compiles the module's tests and runs them in a separate JUnit Platform JVM. */
 @Task(JUnitSpec::class)
-class JUnitTask : JvmSourceTask(), SelectableTestTask {
+class JUnitTask : JvmSourceTask(), SelectableTestTask, IdeTestTask {
     @Input(required = false)
     private var selectedTest: String? = null
 
@@ -54,6 +56,23 @@ class JUnitTask : JvmSourceTask(), SelectableTestTask {
 
     override val isAlwaysRun get() = selectedTest != null
 
+    override fun testSourceRoots(): List<Path> {
+        val module = getModule()
+        val base = module.dir("").absoluteFile
+        val scope = testScope(module, otherProperties?.get("sourceScope") as? String ?: sourceScope)
+        return ideSourceRoots(scope.sources).map { base.resolve(it).toPath() }
+    }
+
+    override fun prepareTestClasspath(classes: Path): List<Path> {
+        val module = getModule()
+        val base = module.dir("").absoluteFile
+        val scope = testScope(module)
+        compileSources(base, classes.toFile(), scope, requireSources = true)
+        return (listOf(classes) + testClasspath(base, scope).map(File::toPath)).distinct()
+    }
+
+    override fun ideTestLibraries(): List<Path> = libraries(getModule().dir("").absoluteFile).map(File::toPath)
+
     override fun doBuild() {
         val module = getModule()
         val scope = testScope(module)
@@ -69,8 +88,8 @@ class JUnitTask : JvmSourceTask(), SelectableTestTask {
             parallelism, forks, reuseForks, selectedTest)
     }
 
-    private fun testScope(module: Module): SourceScope =
-        sourceScope?.let(module::sourceScope) ?: module.sourceScopes["test"] ?: conventionalTest
+    private fun testScope(module: Module, name: String? = sourceScope): SourceScope =
+        name?.let(module::sourceScope) ?: module.sourceScopes["test"] ?: conventionalTest
 
     private fun testClasspath(base: File, scope: SourceScope): List<File> =
         scope.resources.map(base::resolve) + libraries(base)

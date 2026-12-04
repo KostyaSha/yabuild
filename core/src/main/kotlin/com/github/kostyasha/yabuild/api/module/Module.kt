@@ -97,7 +97,7 @@ open class Module(
         val pluginInstance: ClassModulePluginInstance
 
         if (modulePath != null) {
-            val producerPath = TaskPathResolver.normalizeToAbsolutePath(modulePath)
+            val producerPath = project.qualifyModulePath(TaskPathResolver.normalizeToAbsolutePath(modulePath))
             val entry = requireNotNull(pluginId as String?) { "Missing pluginId for $producerPath" }
             val producer = TaskPath(requireNotNull(taskName) { "Missing plugin task for $producerPath" }, producerPath)
             val urls = project.builtClasspaths.resolve(this, producer).toMutableSet()

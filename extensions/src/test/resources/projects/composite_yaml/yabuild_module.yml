@@ -1,0 +1,6 @@
+tasks:
+  all:
+    type: SyncTask
+    inputs:
+      from: [!task "//library:write"]
+      to: !dir target/copied

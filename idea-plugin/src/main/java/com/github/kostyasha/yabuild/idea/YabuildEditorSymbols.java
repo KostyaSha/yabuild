@@ -28,10 +28,10 @@ final class YabuildEditorSymbols {
     private static final Map<String, String> BUILT_INS = loadTaskNames();
     static final Map<String, String> DSL = Map.ofEntries(
             Map.entry("tasks", "Defines the tasks registered by this module."),
-            Map.entry("project", "Configures a YABuild project and its modules."),
             Map.entry("module", "Configures the current YABuild module."),
             Map.entry("include", "Loads another configuration script into this module."),
             Map.entry("includeModule", "Adds the module at a path relative to the project root."),
+            Map.entry("includeProject", "Includes another project under a named task path."),
             Map.entry("sourceScopes", "Declares named Java, Kotlin and resource directories for this module."),
             Map.entry("main", "Declares the module's production source directories."),
             Map.entry("test", "Declares the module's test source directories."),
@@ -56,6 +56,7 @@ final class YabuildEditorSymbols {
             Map.entry("sources", "The complete list of source files or directories, relative to the module."),
             Map.entry("resources", "Directories copied to the root of the JAR."),
             Map.entry("jarName", "The output JAR filename."),
+            Map.entry("manifestClasspath", "Runtime JAR paths relative to the generated JAR for its manifest."),
             Map.entry("moduleJars", "JAR products from other tasks. Declare those tasks in depends as well."),
             Map.entry("classpath", "Additional compile classpath entries."),
             Map.entry("classpathFile", "A file with entries separated by the platform path separator."),
@@ -70,7 +71,7 @@ final class YabuildEditorSymbols {
             Map.entry("manifestAttributes", "Additional attributes written to the JAR manifest."));
     private static final List<String> JVM_INPUTS = List.of("fromScope", "source", "sources", "resources", "jarName", "moduleJars",
             "classpath", "classpathFile", "kotlinCompilerClasspath", "kotlinCompilerClasspathFile", "release",
-            "javaHome", "javaOptions", "kotlinOptions");
+            "javaHome", "javaOptions", "kotlinOptions", "manifestClasspath");
     private static final List<String> FAT_INPUTS = List.of("jarName", "mainClass", "moduleJars", "archives",
             "manifestAttributes", "classpathFile");
 
@@ -131,7 +132,7 @@ final class YabuildEditorSymbols {
 
     static PsiElement taskReference(PsiFile file, YabuildScript script, String reference) {
         String module = module(file);
-        String absolute = qualifiedTask(module, reference);
+        String absolute = qualifiedTask(module, TaskGutterProvider.projectRoot(file.getProject(), module), reference);
         if (absolute == null) return null;
         if (absolute.startsWith(module + ":")) {
             String name = absolute.substring(absolute.lastIndexOf(':') + 1);
@@ -145,11 +146,15 @@ final class YabuildEditorSymbols {
 
     static Set<String> taskReferences(PsiFile file, YabuildScript script) {
         var names = new LinkedHashSet<String>();
-        String localPrefix = module(file) + ":";
+        String module = module(file);
+        String localPrefix = module + ":";
+        String projectRoot = TaskGutterProvider.projectRoot(file.getProject(), module);
         for (var declaration : script.declarations()) names.add(declaration.name());
         for (String name : TaskGutterProvider.paths(file.getProject())) {
             if (name.startsWith(localPrefix)) names.add(name.substring(localPrefix.length()));
-            names.add(name);
+            if (projectRoot.equals("//")) names.add(name);
+            else if (name.startsWith(projectRoot + ":")) names.add("//" + name.substring(projectRoot.length()));
+            else if (name.startsWith(projectRoot + "/")) names.add("//" + name.substring(projectRoot.length() + 1));
         }
         return names;
     }
@@ -175,9 +180,12 @@ final class YabuildEditorSymbols {
         return "//";
     }
 
-    private static String qualifiedTask(String module, String reference) {
+    private static String qualifiedTask(String module, String projectRoot, String reference) {
         if (reference.isBlank() || !reference.matches("[\\w./:-]+")) return null;
-        if (reference.startsWith("//")) return reference;
+        if (reference.startsWith("//")) {
+            if (projectRoot.equals("//")) return reference;
+            return projectRoot + (reference.startsWith("//:") ? "" : "/") + reference.substring(2);
+        }
         int colon = reference.indexOf(':');
         if (colon < 0) return module + ":" + reference;
         String path = Path.of("/" + module.substring(2)).resolve(reference.substring(0, colon)).normalize().toString();

@@ -1,10 +1,14 @@
 package com.github.kostyasha.yabuild.api.io
 
 import com.github.kostyasha.yabuild.api.Features
+import com.github.kostyasha.yabuild.api.TaskStatePaths
 import com.github.kostyasha.yabuild.exceptions.ProductException
 import com.github.kostyasha.yabuild.exceptions.YABuildException
 import java.io.File
 import java.io.IOException
+import java.io.ObjectInputStream
+import java.io.ObjectOutputStream
+import java.io.ObjectStreamField
 import java.io.Serial
 import java.io.Serializable
 import java.nio.file.Files
@@ -19,7 +23,12 @@ import org.apache.commons.io.FileUtils
 /**
  * new variant of Product.
  */
-open class Product(open val src: String?, open val dst: String?) : Serializable {
+open class Product(src: String?, dst: String?) : Serializable {
+    // Keep the accessor contract and the legacy on-disk field names.
+    private var source = src
+    private var destination = dst
+    open val src: String? get() = source
+    open val dst: String? get() = destination
     /**
      * Various file metadata.
      * TODO create custom Map with helper methods like 'getAsString()'.
@@ -43,6 +52,37 @@ open class Product(open val src: String?, open val dst: String?) : Serializable 
 
     @Transient
     open var dirty: Boolean? = false
+
+    @Serial
+    private fun writeObject(out: ObjectOutputStream) {
+        val relative = (out as? TaskStatePaths.Stream)?.statePaths?.relative(source)
+        val fields = out.putFields()
+        // Keep the original value available to readers outside the build engine.
+        fields.put("src", source)
+        fields.put("dst", destination)
+        fields.put("moduleRelativeSource", relative)
+        fields.put("meta", meta)
+        fields.put("mTime", mTime)
+        fields.put("modifiedAt", modifiedAt)
+        fields.put("fileSize", fileSize)
+        fields.put("digestSHA", digestSHA)
+        out.writeFields()
+    }
+
+    @Serial
+    @Suppress("UNCHECKED_CAST")
+    private fun readObject(input: ObjectInputStream) {
+        val fields = input.readFields()
+        source = fields.get("src", null) as String?
+        val relative = fields.get("moduleRelativeSource", null) as String?
+        if (relative != null && input is TaskStatePaths.Stream) source = input.statePaths.absolute(relative)
+        destination = fields.get("dst", null) as String?
+        meta = fields.get("meta", null) as MutableMap<Any?, Any?>?
+        mTime = fields.get("mTime", null) as Double?
+        modifiedAt = fields.get("modifiedAt", null) as Instant?
+        fileSize = fields.get("fileSize", null) as Long?
+        digestSHA = fields.get("digestSHA", null) as ByteArray?
+    }
 
     constructor(from: Product) : this(from.src, from.dst, HashMap<Any?, Any?>(from.meta)) {
         copyFingerprintFrom(from)
@@ -272,6 +312,18 @@ open class Product(open val src: String?, open val dst: String?) : Serializable 
     companion object {
         @Serial
         private const val serialVersionUID = 1L
+
+        @Serial
+        private val serialPersistentFields = arrayOf(
+            ObjectStreamField("src", String::class.java),
+            ObjectStreamField("dst", String::class.java),
+            ObjectStreamField("moduleRelativeSource", String::class.java),
+            ObjectStreamField("meta", Map::class.java),
+            ObjectStreamField("mTime", Double::class.javaObjectType),
+            ObjectStreamField("modifiedAt", Instant::class.java),
+            ObjectStreamField("fileSize", Long::class.javaObjectType),
+            ObjectStreamField("digestSHA", ByteArray::class.java)
+        )
 
         /**
          * Create Product from File where dst is a filename.

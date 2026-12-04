@@ -41,6 +41,43 @@ class BuildCmdTest {
     }
 
     @Test
+    void overridesInputsForOneBuildAndTracksTheirEffectiveValues(@TempDir Path project) throws IOException {
+        Files.writeString(project.resolve("yabuild_module.groovy"), """
+                import com.github.kostyasha.yabuild.api.AbstractTask
+                import com.github.kostyasha.yabuild.api.Input
+                import com.github.kostyasha.yabuild.dsl.Task
+
+                @Task(version = 1)
+                class ReportTask extends AbstractTask {
+                    @Input String label
+                    @Input int count
+                    @Input boolean enabled
+
+                    void doBuild() { file('report.txt').text = "$label:$count:$enabled" }
+                }
+                tasks.register('report', ReportTask) {
+                    label = 'default'
+                }
+                """);
+        var events = project.resolve("events.jsonl");
+        var result = project.resolve(".yabuild/report/report.txt");
+        String[] overridden = {"build", "-p", project.toString(), "--events-file", events.toString(),
+                "--input", "//:report.label=custom=value", "--input", "//:report.count=3",
+                "--input", "//:report.enabled=true", "//:report"};
+        assertThat(CLI.getCommandLine().execute(overridden)).isZero();
+        assertThat(result).hasContent("custom=value:3:true");
+        assertThat(CLI.getCommandLine().execute(overridden)).isZero();
+        assertThat(Files.readString(events)).contains("\"task\":\"//:report\",\"result\":\"UPTODATE\"");
+
+        assertThat(CLI.getCommandLine().execute("build", "-p", project.toString(), "//:report")).isZero();
+        assertThat(result).hasContent("default:0:false");
+        assertThat(CLI.getCommandLine().execute("build", "-p", project.toString(), "--input",
+                "//:report.enabled=invalid", "//:report")).isEqualTo(2);
+        assertThat(CLI.getCommandLine().execute("build", "-p", project.toString(), "--input",
+                "//:report.notAnInput=value", "//:report")).isEqualTo(2);
+    }
+
+    @Test
     @ResourceLock(Resources.SYSTEM_OUT)
     void explainsTheBuildDecision(@TestResources(subdir = "projects/explain")
                                   @TempDir(factory = TempDirResourcesFactory.class) Path project) throws IOException {

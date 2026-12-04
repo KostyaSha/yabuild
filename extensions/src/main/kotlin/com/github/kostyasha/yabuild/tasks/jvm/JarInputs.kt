@@ -7,6 +7,13 @@ import com.github.kostyasha.yabuild.api.module.Module
 import com.github.kostyasha.yabuild.exceptions.YABuildException
 import java.io.File
 
+internal fun Module.jarInputPath(file: File): String {
+    val path = file.absoluteFile.normalize()
+    val root = project.projectDir.absoluteFile.normalize()
+    val base = dir("").absoluteFile.normalize()
+    return (if (path.startsWith(root) && base.startsWith(root)) path.relativeTo(base) else path).invariantSeparatorsPath
+}
+
 internal fun Module.jarProducts(tasks: List<String>): List<File> =
     tasks.flatMap { reference ->
         val path = TaskPath.parse(this, reference).fullPath

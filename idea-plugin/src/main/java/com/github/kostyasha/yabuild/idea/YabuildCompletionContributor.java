@@ -15,6 +15,8 @@ public final class YabuildCompletionContributor extends CompletionContributor {
     public void fillCompletionVariants(@NotNull CompletionParameters parameters, @NotNull CompletionResultSet result) {
         if (parameters.getCompletionType() != CompletionType.BASIC) return;
         var file = parameters.getOriginalFile();
+        if (!YabuildScript.supports(file)) return;
+        boolean kotlin = YabuildScript.isKotlinConfig(file.getName());
         var script = YabuildScript.of(file);
         int offset = parameters.getOffset();
         var token = script.tokenAt(Math.max(0, offset - 1));
@@ -39,15 +41,15 @@ public final class YabuildCompletionContributor extends CompletionContributor {
         int line = text.lastIndexOf('\n', Math.max(0, offset - 1)) + 1;
         boolean importing = text.substring(Math.min(line, offset), offset).stripLeading().startsWith("import ");
         if (importing || script.isTaskClassArgument(offset)) {
-            boolean kotlin = file.getName().endsWith(".kts");
             YabuildEditorSymbols.taskClasses().forEach((name, qualified) -> {
                 String insertion = qualified + (kotlin && !importing ? "::class" : "");
                 result.addElement(LookupElementBuilder.create(insertion).withPresentableText(name)
                         .withLookupString(name).withTypeText("YABuild task type"));
             });
-            result.stopHere();
+            if (!kotlin) result.stopHere();
             return;
         }
+        if (kotlin) return;
         var owner = script.taskBlock(offset);
         if (owner == null) {
             for (String name : YabuildEditorSymbols.DSL.keySet()) {

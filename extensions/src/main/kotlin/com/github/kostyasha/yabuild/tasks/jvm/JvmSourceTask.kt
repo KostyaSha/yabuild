@@ -93,6 +93,9 @@ abstract class JvmSourceTask : AbstractTask() {
     private fun sourceRoots(default: List<String>): List<String> =
         if (this::sources.isInitialized) sources else default
 
+    protected fun ideSourceRoots(default: List<String>): List<String> =
+        (otherProperties?.get("sources") as? List<*>)?.filterIsInstance<String>() ?: sourceRoots(default)
+
     protected fun sourceFiles(base: File, roots: List<String>, extension: String): List<String> =
         roots.asSequence().flatMap { base.resolve(it).walkTopDown() }
             .filter { it.isFile && it.extension == extension }

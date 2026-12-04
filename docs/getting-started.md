@@ -19,6 +19,18 @@ Execution order:
 
 Without `-p`, the CLI uses the current directory as the project root. See the [project structure and DSL examples](readme.md) for scripts you can use in your own build.
 
+## Override a task input
+
+Pass `--input //module:task.field=value` to override an input for the current
+build. Repeat the option for multiple inputs. The task must be in the build plan,
+and the field must be a writable `@Input`. Supported inputs include strings,
+string providers, booleans, numbers, and enum constants. The effective value
+participates in the task's normal up-to-date checks.
+
+```sh
+./yabuildw build --input '//tests:test.selectedTest=[engine:junit-jupiter]/[class:com.github.kostyasha.yabuild.projects.IncludeTest]/[method:includeTest(java.nio.file.Path)]' //tests:test
+```
+
 ## Create or update the wrapper
 
 Run `wrapper` once with an existing YABuild distribution. Run it again with
@@ -85,10 +97,11 @@ the versions pinned in `runtime-deps.lock` and `test-deps.lock`. Later builds
 reuse the [shared Maven cache](maven-dependencies.md).
 
 The distribution build compiles the Java and Kotlin modules, runs both JUnit
-test suites, and writes `yabuild-<version>-bin.zip`, its SHA-256 file, and
-`yabuild-docs.zip` to `target/yabuild/dist/`. The binary ZIP includes Unix
-and Windows launchers under `yabuild/bin/` and the runtime JARs under
-`yabuild/lib/`.
+test suites, and writes `yabuild-<version>-bin.zip`, its SHA-256 file,
+`yabuild-docs.zip`, and `yabuild-<version>-sources.zip` to `target/yabuild/dist/`.
+The binary ZIP includes launchers under `yabuild/bin/` and runtime JARs under
+`yabuild/lib/`. Publish the source and documentation archives alongside the
+binary ZIP so IntelliJ IDEA can download them for that version.
 
 ```sh
 archive="yabuild-$(cat VERSION)-bin.zip"

@@ -4,7 +4,7 @@ function isProjectScript(root, file) {
     const relative = path.relative(root, file);
     if (path.isAbsolute(relative) || relative.split(path.sep).some(part =>
         ['..', 'target', '.yabuild', '.git', 'node_modules'].includes(part))) return false;
-    return /\.(groovy|kts)$/.test(relative);
+    return /\.(groovy|kts|yaml|yml)$/.test(relative);
 }
 
 // A burst of edits schedules one refresh. If a build is still running when the

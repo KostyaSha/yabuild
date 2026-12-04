@@ -33,6 +33,16 @@ tasks {
         depends(dependencySets.keys.map { "update-$it-deps-lock" })
     }
 
+    zip("sources") {
+        val modules = listOf("core", "extensions", "groovy-dsl", "kotlin-dsl", "test-runner")
+        val roots = modules.flatMap { module -> listOf(file("$module/src/main/java"), file("$module/src/main/kotlin")) }
+        from = roots.flatMap { root ->
+            root.walkTopDown().filter { it.isFile && it.extension in listOf("java", "kt") }.sortedBy { it.path }.map {
+                Product.newProduct(it, it.relativeTo(root).invariantSeparatorsPath)
+            }.toList()
+        }
+        name = "yabuild-${file("VERSION").readText().trim()}-sources"
+    }
     zip("docs") {
         val docs = file("docs")
         val files = docs.walkTopDown().filter { it.isFile }.sortedBy { it.path }.map {
@@ -72,7 +82,7 @@ tasks {
     }
     sync("dist") {
         depends("test")
-        from = listOf(task("docs"), task("binZip"))
+        from = listOf(task("docs"), task("sources"), task("binZip"))
         to = dir("target/yabuild/dist")
     }
 }

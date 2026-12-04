@@ -81,7 +81,7 @@ import org.slf4j.LoggerFactory
 
 /**
  * The heart of all project handling.
- * Project contains [Modules].
+ * Project contains `Modules`.
  *
  * 1) Load all files into Specs.
  * 2) fill graph with requested (all) tasks info
@@ -96,6 +96,19 @@ open class Project @JvmOverloads constructor(
         ), false
     )
 ) : AutoCloseable {
+    private var enclosingBuild: Project? = null
+    private val includedProjects = mutableListOf<Project>()
+    var rootModulePath: String = "//"
+        private set
+    val buildRootDirectory: File get() = enclosingBuild?.projectDir ?: projectDir
+
+    internal fun qualifyModulePath(path: String): String {
+        val relative = path.removePrefix("//")
+        if (relative.isEmpty()) return rootModulePath
+        val separator = if (rootModulePath == "//") "" else "/"
+        return rootModulePath + separator + relative
+    }
+
     val baseClassLoader: ClassLoader = Thread.currentThread().contextClassLoader ?: Project::class.java.classLoader
     internal var configuredIsolation: ClassLoadingPolicy? = null
         private set
@@ -113,6 +126,7 @@ open class Project @JvmOverloads constructor(
     @Synchronized
     override fun close() {
         try {
+            includedProjects.asReversed().forEach { it.close() }
             ownedLoaders.asReversed().forEach { it.close() }
         } finally {
             classWorld.close()
@@ -137,7 +151,8 @@ open class Project @JvmOverloads constructor(
         return policy.loader(ClassLoadingRequest(this, module, name, parent, classpath, urls, sharedTypes, inMemory))
     }
 
-    internal val builtClasspaths = BuiltClasspaths(this)
+    private val localBuiltClasspaths = BuiltClasspaths(this)
+    internal val builtClasspaths: BuiltClasspaths get() = enclosingBuild?.builtClasspaths ?: localBuiltClasspaths
 
     open val classWorld: ClassWorld = ClassWorld()
 
@@ -214,7 +229,8 @@ open class Project @JvmOverloads constructor(
     }
 
     val projectFileSystem = ProjectFileSystem(projectDir)
-    open val moduleRegistry = ModuleRegistry(this)
+    private val localModuleRegistry = ModuleRegistry(this)
+    open val moduleRegistry: ModuleRegistry get() = enclosingBuild?.moduleRegistry ?: localModuleRegistry
 
     init {
         initTaskFieldChanges()
@@ -291,9 +307,29 @@ open class Project @JvmOverloads constructor(
     }
 
     internal fun executePlan(buildPlan: BuildPlan): BuildPlan {
-        buildPlanExecutor.execute(buildPlan)
+        val participants = (listOf(this) + buildPlan.buildOrder.map { it.getModule().project }).distinct()
+        val listeners = participants.flatMap { it.plugins.toList() }
+        listeners.forEach { it.notifyBuild { buildStarted(buildPlan) } }
+        var failure: Throwable? = null
+        try {
+            buildPlanExecutor.execute(buildPlan)
+        } catch (error: Throwable) {
+            failure = error
+            buildPlan.result = TaskResult.FAIL
+            throw error
+        } finally {
+            listeners.asReversed().forEach { it.notifyBuild { buildFinished(buildPlan, failure) } }
+        }
         logln("Total execution time: ", buildPlan.totalTime.toString(), " ms")
         return buildPlan
+    }
+
+    private fun ProjectPlugin.notifyBuild(callback: ProjectPlugin.() -> Unit) {
+        try {
+            withContextLoader(executionLoader) { callback() }
+        } catch (error: Exception) {
+            log?.warn("Build lifecycle callback failed in ${javaClass.name}", error)
+        }
     }
 
     open fun createBuildPlan(taskPath: String?): BuildPlan {
@@ -358,16 +394,63 @@ open class Project @JvmOverloads constructor(
      */
     @Throws(YABuildException::class)
     open fun loadProject() {
-        // read yabuild_settings if exists
-        val projectFile = configurationLanguages.find(projectDir, "yabuild_project")
+        val configurations = linkedMapOf<Project, ProjectSpec>()
+        val directories = mutableSetOf<File>()
+        val modulesByDirectory = mutableMapOf<File, Project>()
+        val modulePaths = linkedSetOf<String>()
+        collectConfiguration(configurations, directories, modulePaths, modulesByDirectory)
+        configurations.forEach { (project, spec) -> project.configureProject(spec) }
+        moduleRegistry.loadFromPaths(modulePaths.toMutableList())
+        mGraph.fillModules(moduleRegistry.allModules)
+    }
 
-        val projectSpec: ProjectSpec
-        if (projectFile != null) {
-            projectSpec = parseProject(projectFile, this.isCacheable)
-        } else {
-            projectSpec = ProjectSpec()
+    private fun collectConfiguration(
+        configurations: MutableMap<Project, ProjectSpec>,
+        directories: MutableSet<File>,
+        modulePaths: MutableSet<String>,
+        modulesByDirectory: MutableMap<File, Project>
+    ) {
+        if (!directories.add(projectDir.canonicalFile)) {
+            throw YABuildException("Project directory is included more than once: $projectDir")
+        }
+        val projectFile = configurationLanguages.find(projectDir, "yabuild_project")
+        val moduleFile = configurationLanguages.find(projectDir, "yabuild_module")
+        if (enclosingBuild != null && projectFile == null && moduleFile == null) {
+            throw YABuildException("No project or module configuration in included project $projectDir")
+        }
+        val spec = projectFile?.let { parseProject(it, isCacheable) } ?: ProjectSpec()
+        configurations[this] = spec
+        val localModules = spec.includeModules.map(TaskPathResolver::normalizeToAbsolutePath).toMutableSet()
+        if (moduleFile != null) localModules.add("//")
+        for (localPath in localModules) {
+            val path = qualifyModulePath(localPath)
+            if (!modulePaths.add(path)) {
+                throw YABuildException("Module '$path' is declared by more than one project")
+            }
+            val directory = dir(localPath.removePrefix("//")).canonicalFile
+            val previousOwner = modulesByDirectory.putIfAbsent(directory, this)
+            if (previousOwner != null && previousOwner !== this) {
+                throw YABuildException("Module directory '$directory' belongs to more than one included project")
+            }
+            if (enclosingBuild != null) moduleRegistry.setModuleProject(path, this)
         }
 
+        for ((directory, name) in spec.includedProjects) {
+            val path = qualifyModulePath("//$name")
+            if (localModules.any { it == "//$name" || it.startsWith("//$name/") }) {
+                throw YABuildException("Included project '$path' conflicts with a module")
+            }
+            val root = File(directory).let { if (it.isAbsolute) it else dir(directory) }.absoluteFile.normalize()
+            val included = Project(root, buildLogger)
+            included.enclosingBuild = enclosingBuild ?: this
+            included.rootModulePath = path
+            includedProjects.add(included)
+            moduleRegistry.setModuleProject(path, included)
+            included.collectConfiguration(configurations, directories, modulePaths, modulesByDirectory)
+        }
+    }
+
+    private fun configureProject(projectSpec: ProjectSpec) {
         if (projectSpec.getDebug() != null) {
             this.isDebug = projectSpec.getDebug()!!
         }
@@ -380,17 +463,6 @@ open class Project @JvmOverloads constructor(
             if (policy == null) registerNamedService(named, requireNotNull(clazz))
             else registerNamedService(named, requireNotNull(clazz), policy)
         }
-
-        if (configurationLanguages.find(projectDir, "yabuild_module") != null) {
-            // auto add parent module
-            if (!projectSpec.includeModules.contains("")) {
-                projectSpec.includeModules.add("")
-            }
-        }
-
-        moduleRegistry.loadFromPaths(projectSpec.includeModules)
-
-        mGraph.fillModules(moduleRegistry.allModules)
     }
 
     /**

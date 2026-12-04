@@ -17,6 +17,6 @@ public final class YabuildFileType extends LanguageFileType {
 
     @Override public @NotNull String getName() { return "YABuild"; }
     @Override public @NotNull String getDescription() { return "YABuild configuration"; }
-    @Override public @NotNull String getDefaultExtension() { return "kts"; }
+    @Override public @NotNull String getDefaultExtension() { return "groovy"; }
     @Override public Icon getIcon() { return AllIcons.Toolwindows.ToolWindowBuild; }
 }

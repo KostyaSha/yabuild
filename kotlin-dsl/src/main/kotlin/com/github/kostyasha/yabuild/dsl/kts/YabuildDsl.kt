@@ -70,6 +70,8 @@ class ProjectDsl internal constructor(private val model: ProjectSpec) {
         set(value) = model.setDebug(value)
 
     fun includeModule(path: String) = model.includeModule(path)
+    fun includeProject(directory: String) = model.includeProject(directory)
+    fun includeProject(directory: String, name: String) = model.includeProject(directory, name)
 
     fun services(action: ServicesSpec.() -> Unit) = ServicesSpec(model).action()
 }

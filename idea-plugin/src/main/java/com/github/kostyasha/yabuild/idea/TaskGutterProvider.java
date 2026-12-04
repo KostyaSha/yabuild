@@ -31,17 +31,17 @@ public final class TaskGutterProvider implements LineMarkerProvider, DumbAware {
 
     private record FileTasks(long stamp, Map<Integer, List<String>> byLine) {}
     private record Index(Path root, List<String> paths, Map<VirtualFile, FileTasks> files,
-                         Map<String, TaskSource> sources, TaskLauncher launcher) {}
+                         Map<String, TaskSource> sources, Map<String, String> moduleProjectRoots, TaskLauncher launcher) {}
     private static final Key<Index> INDEX = Key.create("yabuild.taskDeclarations");
 
     static void publish(Project project, Path root, List<String> paths, Map<String, TaskSource> sources,
-                        TaskLauncher launcher) {
+                        Map<String, String> moduleProjectRoots, TaskLauncher launcher) {
         var files = new HashMap<VirtualFile, FileTasks>();
         sources.forEach((name, source) -> {
             var tasks = files.computeIfAbsent(source.file(), f -> new FileTasks(source.stamp(), new HashMap<>()));
             tasks.byLine().computeIfAbsent(source.line(), line -> new ArrayList<>()).add(name);
         });
-        project.putUserData(INDEX, new Index(root, List.copyOf(paths), files, sources, launcher));
+        project.putUserData(INDEX, new Index(root, List.copyOf(paths), files, sources, moduleProjectRoots, launcher));
         DaemonCodeAnalyzer.getInstance(project).restart();
     }
 
@@ -58,6 +58,11 @@ public final class TaskGutterProvider implements LineMarkerProvider, DumbAware {
     static Path root(Project project) {
         var index = project.getUserData(INDEX);
         return index == null ? null : index.root();
+    }
+
+    static String projectRoot(Project project, String module) {
+        var index = project.getUserData(INDEX);
+        return index == null ? "//" : index.moduleProjectRoots().getOrDefault(module, "//");
     }
 
     static String declarationModule(Project project, VirtualFile file) {

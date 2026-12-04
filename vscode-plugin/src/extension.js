@@ -1,12 +1,12 @@
 const vscode = require('vscode');
 const { isProjectScript, SyncQueue } = require('./autoSync');
-const { runCli } = require('./cli');
+const { runCli, readTaskState } = require('./cli');
 const { fileStamp, indexDeclarations } = require('./declarations');
 const { TaskCodeLenses } = require('./codeLenses');
-const { taskTree, Build, buildLogText } = require('./model');
+const { taskTree, Build, buildLogText, testLogText } = require('./model');
 
-const icons = { root: 'root-folder', module: 'folder', build: 'tools', result: 'sync' };
-const resultIcons = { SUCCESS: 'pass', UPTODATE: 'history', FAIL: 'error', Cancelled: 'circle-slash' };
+const icons = { root: 'root-folder', module: 'folder', build: 'tools', result: 'sync', suite: 'beaker', test: 'beaker' };
+const resultIcons = { SUCCESS: 'pass', UPTODATE: 'history', FAIL: 'error', Cancelled: 'circle-slash', Skipped: 'debug-step-over' };
 
 function tree(context, id, getModel, isAlwaysRun) {
     const taskIcon = vscode.Uri.joinPath(context.extensionUri, 'media', 'task.svg');
@@ -19,17 +19,21 @@ function tree(context, id, getModel, isAlwaysRun) {
         },
         getTreeItem(node) {
             const state = vscode.TreeItemCollapsibleState;
-            const item = new vscode.TreeItem(node.label, node.children ? state.Expanded : state.None);
+            const expanded = node.kind === 'root' || node.kind === 'module' || node.kind === 'build';
+            const item = new vscode.TreeItem(node.label, node.children?.length
+                ? (expanded ? state.Expanded : state.Collapsed) : state.None);
             item.id = node.id;
             item.contextValue = node.source ? node.kind + 'WithSource' : node.kind;
             if (node.kind === 'result' && !getModel()?.targetForRow(node)) item.contextValue = 'taskOutput';
+            if (node.selector) item.contextValue = 'testWithSelector';
             const marked = isAlwaysRun(node);
             item.iconPath = marked ? markedTaskIcon : node.kind === 'task' ? taskIcon
                 : new vscode.ThemeIcon(resultIcons[node.status] || icons[node.kind]);
             item.description = node.status;
             if (node.kind === 'task' || node.kind === 'root') item.tooltip = marked ? node.id + '\nAlways Run' : node.id;
-            if (node.kind === 'build' || node.kind === 'result') {
-                item.command = { command: 'yabuild.showLog', title: 'Show Output', arguments: node.kind === 'result' ? [node.label] : [] };
+            if (node.kind === 'build' || node.logs) {
+                const id = node.kind === 'result' ? node.label : node.id;
+                item.command = { command: 'yabuild.showLog', title: 'Show Output', arguments: id ? [id] : [] };
             }
             return item;
         }
@@ -109,14 +113,14 @@ function activate(context) {
         queue.clear();
         watchedRoot = root;
         if (!root) return;
-        watcher = workspace.createFileSystemWatcher(new vscode.RelativePattern(root, '**/*.{groovy,kts}'));
+        watcher = workspace.createFileSystemWatcher(new vscode.RelativePattern(root, '**/*.{groovy,kts,yaml,yml}'));
         watcher.onDidCreate(scriptChanged);
         watcher.onDidChange(scriptChanged);
         watcher.onDidDelete(scriptChanged);
         if (initialSync) queue.request();
     }
 
-    async function execute(root, task, { debugging = false, automatic = false, rerun = [] } = {}) {
+    async function execute(root, task, { debugging = false, automatic = false, rerun = [], testId } = {}) {
         if (active || !root || !workspace.isTrusted || !workspace.getWorkspaceFolder(root)) return;
         const loading = !task && !rerun.length;
         const controller = new AbortController();
@@ -156,7 +160,7 @@ function activate(context) {
             const settings = workspace.getConfiguration('yabuild', root);
             await runCli({
                 root: root.fsPath, jar, task, jobs: settings.get('jobs'), explain: settings.get('explain', false),
-                signal: controller.signal, attach: debugging ? attach : undefined, rerun, alwaysRun: alwaysRunPaths(root),
+                signal: controller.signal, attach: debugging ? attach : undefined, rerun, testId, alwaysRun: alwaysRunPaths(root),
                 onOutput: line => log.appendLine(line),
                 async onEvent(event) {
                     if (event.type === 'tasks') {
@@ -173,6 +177,9 @@ function activate(context) {
                         if (row && row === selectedLog) taskLog.appendLine(text);
                     } else if (event.type === 'finished') {
                         log.appendLine('[' + event.task + '] ' + event.result);
+                    } else if (event.type === 'test' && row && row === selectedLog) {
+                        const chunk = testLogText(event);
+                        if (chunk) taskLog.append(chunk);
                     }
                 }
             });
@@ -190,9 +197,7 @@ function activate(context) {
             const cancelled = controller.signal.aborted;
             if (currentBuild) {
                 currentBuild.root.status = cancelled ? 'Cancelled' : 'FAIL';
-                for (const row of currentBuild.root.children) {
-                    if (!row.finished) row.status = cancelled ? 'Cancelled' : 'Interrupted';
-                }
+                currentBuild.interrupt(cancelled ? 'Cancelled' : 'Interrupted');
             }
             log.appendLine(cancelled ? 'Cancelled' : error.message);
             if (automatic && !cancelled) {
@@ -309,15 +314,43 @@ function activate(context) {
         const rerun = [...new Set(rows.filter(row => build.targetForRow(row)).map(row => row.label))];
         return execute(build.uri, undefined, { rerun });
     });
+    register('rerunTest', node => {
+        const target = build?.targetForTest(node);
+        if (target) return execute(target.root, target.task, { testId: target.testId });
+    });
+    register('inspectState', async node => {
+        const target = taskTarget(node);
+        if (!target || active || !workspace.isTrusted || !workspace.getWorkspaceFolder(target.root)) return;
+        const controller = new AbortController();
+        active = controller;
+        try {
+            await commands.executeCommand('setContext', 'yabuild.busy', true);
+            const state = await readTaskState({ root: target.root.fsPath, jar, task: target.task, signal: controller.signal });
+            if (!state.saved) {
+                void window.showInformationMessage('No saved state for ' + target.task + '.');
+                return;
+            }
+            const doc = await workspace.openTextDocument({ language: 'json', content: JSON.stringify(state, null, 2) + '\n' });
+            await window.showTextDocument(doc, { preview: true });
+        } catch (error) {
+            if (!controller.signal.aborted) {
+                void window.showErrorMessage('Could not inspect YABuild task state: ' + (error.stderr?.trim() || error.message));
+            }
+        } finally {
+            await commands.executeCommand('setContext', 'yabuild.busy', false);
+            active = undefined;
+            queue.idle();
+        }
+    });
     register('stop', () => active?.abort());
     register('showLog', id => {
-        const node = build?.rows.get(id);
+        const node = build?.rows.get(id) || build?.tests.get(id);
         if (!id) {
             selectedLog = undefined;
             output.show(true);
         } else if (node) {
             selectedLog = node;
-            taskLog.replace(node.logs.length ? node.logs.join('\n') + '\n' : '');
+            taskLog.replace(node.kind === 'result' && node.logs.length ? node.logs.join('\n') + '\n' : node.logs.join(''));
             taskLog.show(true);
         }
     });

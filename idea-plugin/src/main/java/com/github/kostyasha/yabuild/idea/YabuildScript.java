@@ -14,6 +14,8 @@ import java.util.regex.Pattern;
 
 /** The DSL constructs that editor features recognize inside a script. */
 final class YabuildScript {
+    static final String KOTLIN_PROJECT = "yabuild_project.kts";
+    static final String KOTLIN_MODULE = "yabuild_module.kts";
     static final Set<String> REGISTRATIONS = Set.of("register", "registerFromJar", "registerScripted",
             "registerProductsScripted", "jvmJar", "fatJar", "jar");
     private static final Set<String> TASK_ARGUMENTS = Set.of("depends", "dependsOn", "task", "named", "modify");
@@ -85,6 +87,14 @@ final class YabuildScript {
     static YabuildScript of(PsiFile file) {
         return CachedValuesManager.getCachedValue(file,
                 () -> CachedValueProvider.Result.create(new YabuildScript(file.getText()), file));
+    }
+
+    static boolean isKotlinConfig(String name) {
+        return KOTLIN_PROJECT.equals(name) || KOTLIN_MODULE.equals(name);
+    }
+
+    static boolean supports(PsiFile file) {
+        return file != null && (file.getLanguage() == YabuildFileType.LANGUAGE || isKotlinConfig(file.getName()));
     }
 
     YabuildScript(String text) {

@@ -70,6 +70,8 @@ final class BuildSession {
     private boolean header;
     private List<String> paths;
     IdeaSourceLayout sourceLayout;
+    List<String> scriptClasspath = List.of();
+    Map<String, String> moduleProjectRoots = Map.of();
 
     BuildSession(Project project, Path directory, String title, boolean loading, TaskActions actions) {
         this.project = project;
@@ -188,7 +190,15 @@ final class BuildSession {
             case "tasks" -> {
                 paths = new ArrayList<>();
                 var scopes = record.getAsJsonObject("sourceScopes");
-                sourceLayout = scopes == null ? null : IdeaSourceLayout.read(directory, scopes);
+                sourceLayout = scopes == null ? null : IdeaSourceLayout.read(directory, scopes, record.getAsJsonObject("moduleDirectories"));
+                var classpath = record.getAsJsonArray("scriptClasspath");
+                if (classpath != null) scriptClasspath = classpath.asList().stream().map(JsonElement::getAsString).toList();
+                var projectRoots = record.getAsJsonObject("moduleProjectRoots");
+                if (projectRoots != null) {
+                    var roots = new LinkedHashMap<String, String>();
+                    projectRoots.entrySet().forEach(entry -> roots.put(entry.getKey(), entry.getValue().getAsString()));
+                    moduleProjectRoots = Map.copyOf(roots);
+                }
                 JsonObject locations = record.getAsJsonObject("declarations");
                 var sources = new LinkedHashMap<String, TaskSource>();
                 for (JsonElement item : record.getAsJsonArray("paths")) {

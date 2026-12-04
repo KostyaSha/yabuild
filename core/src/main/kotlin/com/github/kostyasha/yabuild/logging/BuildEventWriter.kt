@@ -13,13 +13,22 @@ internal class BuildEventWriter(private val writer: Writer, private val addition
         write(mapOf("type" to "protocol", "version" to 1))
     }
 
-    fun tasks(tasks: Map<String, TaskDeclaration?>, sourceScopes: Map<String, Collection<SourceScope>>? = null) {
+    fun tasks(
+        tasks: Map<String, TaskDeclaration?>,
+        sourceScopes: Map<String, Collection<SourceScope>>? = null,
+        scriptClasspath: List<String>? = null,
+        moduleDirectories: Map<String, String> = emptyMap(),
+        moduleProjectRoots: Map<String, String> = emptyMap()
+    ) {
         val declarations = tasks.mapNotNull { (path, source) -> location(source)?.let { path to it } }.toMap()
         write(buildMap {
             put("type", "tasks")
             put("paths", tasks.keys)
             put("declarations", declarations)
             if (sourceScopes != null) put("sourceScopes", sourceScopes)
+            if (scriptClasspath != null) put("scriptClasspath", scriptClasspath)
+            if (moduleDirectories.isNotEmpty()) put("moduleDirectories", moduleDirectories)
+            if (moduleProjectRoots.isNotEmpty()) put("moduleProjectRoots", moduleProjectRoots)
         })
     }
 

@@ -48,7 +48,7 @@ abstract class ModulesSpecLoader(protected open val project: Project) {
     private fun configureModule(module: Module) {
         // Project may contribute plugins into module.
         // Apply ModulePlugin before because it will be used by tasks.
-        this.project.pluginsApply(module)
+        module.project.pluginsApply(module)
 
         val projectFile = requireNotNull(module.moduleDir)
         val loadFile = project.configurationLanguages.find(projectFile, "yabuild_module")
@@ -70,7 +70,7 @@ abstract class ModulesSpecLoader(protected open val project: Project) {
             moduleSpec = parseModule(
                 loadFile,
                 module,
-                this.project.isCacheable,
+                module.project.isCacheable,
                 module.realm
             )
         } catch (e: Throwable) {

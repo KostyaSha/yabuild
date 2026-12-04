@@ -40,6 +40,61 @@ For module defintion see [modules](modules/readme.md) page.
 See [plugins](plugins/readme.md) for the project, module, and command
 extension APIs.
 
+## Included projects
+
+Use `includeProject("vendor/library", "lib")` in a Kotlin or Groovy project
+script to include a build at `//lib`. The directory can be relative to the
+including project or absolute. If the second argument is omitted, the directory
+name becomes the mount name. Each project evaluates its own configuration and
+provides its own project plugins. A project can include other projects.
+
+The CLI and tasks in the outer project can address `//lib:jar` or
+`//lib/api:jar`. Inside the included project, a reference such as `//api:jar`
+starts from that project's root. This lets the same scripts run standalone.
+For example, from the including project, use `./yabuildw build //lib:jar`.
+
+## YAML configuration
+
+Use `yabuild_project.yaml` and `yabuild_module.yaml` with the YAML provider from
+the extensions module. The `.yml` suffix also works. A project and its
+modules can use different configuration languages.
+
+```yaml
+debug: false
+includeModules: [app]
+includeProjects:
+  lib: vendor/library
+```
+
+In the module configuration, map each task name to its `type` and inputs.
+Use a unique built-in task class name or a fully qualified class name. Task
+settings also accept `depends`, `description`, and `group`.
+
+```yaml
+tasks:
+  write:
+    type: TextTask
+    inputs:
+      text: Hello from YAML
+      fileName: hello.txt
+  copy:
+    type: SyncTask
+    inputs:
+      from: [!task write]
+      to: !dir target/copied
+```
+
+`!task` passes a task reference and adds its dependency. `!dir` creates a
+directory input and `!files` collects products from a directory. Both directory
+paths are relative to the module. An include comment such as
+`#include "common.yaml"` loads settings from a file next to the file containing
+that comment before evaluating the current file.
+
+The project-level `services` map accepts service names and fully qualified
+project plugin classes. A module-level `sourceScopes` map accepts scope names
+with `java`, `kotlin`, and `resources` lists. The optional `kind` is `main`
+or `test`, defaulting to `test` for the scope named `test` and `main` otherwise.
+
 ## Feature flags
 
 Feature flags apply to all projects in the same JVM. Set
@@ -168,6 +223,10 @@ time. Pass inputs by name with `inputs = mapOf("inputName" to value)`.
 with resources. Use `source` for a single source file or directory, or
 `sources(listOf(...))` to set the complete list. Configure
 `resources` with directories whose contents go at the root of the JAR.
+Set `manifestClasspath = listOf("lib/runtime.jar")` to append runtime
+dependency paths to the manifest's `Class-Path` attribute. These paths are
+relative to the generated JAR and must match the layout you distribute.
+Existing manifest attributes are preserved.
 Use `classpath` for library paths, `classpathFile` for a platform-separated
 classpath file, or `moduleJars` for one or more JARs produced by each named task.
 Declare the tasks in `moduleJars` with `depends` as well.
@@ -179,6 +238,8 @@ as a string. It defaults to `"17"`. Use `javaHome`, `javaOptions`, and
 `kotlinOptions` to select the JDK and pass compiler arguments.
 
 `FatJarTask` merges JARs from `moduleJars`, `archives`, or `classpathFile`.
+It saves the resolved JAR paths, fingerprints, and merge order for incremental
+builds. Declare producers listed in `moduleJars` with `depends`.
 Set `jarName` for the output filename, `mainClass` for a runnable JAR, and
 `manifestAttributes` for additional manifest entries. Both tasks resolve
 relative input paths from the module directory.

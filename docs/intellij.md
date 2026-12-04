@@ -4,11 +4,11 @@ Install the plugin ZIP via **Settings → Plugins → ⚙ → Install Plugin fro
 
 When the selected root of a trusted project contains an executable `yabuildw` (`yabuildw.cmd` on Windows), IDEA uses it for Sync, Run, Debug, and Force Rerun. The wrapper chooses the YABuild JAR and its classpath, including task and plugin JARs. It must forward the CLI arguments, including `--events-file`, and return the CLI exit code. For Debug, the wrapper must pass the inherited `JDK_JAVA_OPTIONS` to the YABuild JVM. A project without a wrapper uses the CLI bundled with the IDEA plugin.
 
-When working on the YABuild repository itself, the wrapper uses `target/yabuild/cli/yabuild.jar` when available. Refresh it with `./yabuildw build //:cli` or build `//idea-plugin:dist`. On a clean checkout, the terminal wrapper downloads the pinned YABuild 0.1.1 distribution. IDEA supplies its bundled CLI as a fallback when the plugin supports top-level Kotlin project configuration. Set `YABUILD_BOOTSTRAP=1` to force the pinned release.
+When working on the YABuild repository itself, the wrapper uses `target/yabuild/cli/yabuild.jar` when available. Refresh it with `./yabuildw build //:cli` or build `//idea-plugin:dist`. On a clean checkout, the terminal wrapper downloads the pinned YABuild 0.1.1 distribution. Set `YABUILD_BOOTSTRAP=1` to force the pinned release.
 
 Open **View → Tool Windows → YABuild**. Click the **Sync** icon on the top toolbar to evaluate the open project's configuration and show its task tree. The selected project folder is the root. The root and submodules each have a **Tasks** group for their own tasks. **Choose folder…** loads a different YABuild root, including an example project inside a larger repository. IDEA remembers that directory for the project. Both actions evaluate the configuration scripts of the selected project.
 
-Toggle **Auto Sync** next to **Sync** to load tasks immediately and refresh the task tree and editor gutter when the wrapper or Groovy or Kotlin scripts (`*.groovy`, `*.kts`) change under the selected root. IDEA remembers the toggle for each project. It defaults to off. Edits made during a run or debug session are grouped into a refresh after the session finishes.
+Toggle **Auto Sync** next to **Sync** to load tasks immediately and refresh the task tree and editor gutter when the wrapper or Groovy, Kotlin, or YAML configuration changes under the selected root. IDEA remembers the toggle for each project. It defaults to off. Edits made during a run or debug session are grouped into a refresh after the session finishes.
 
 In the task tree or the **Build** window, right-click a task row and choose **Go to Declaration** to open its registration line, including in scripts loaded with `include`. This action appears for tasks with a known source location. In **Build**, choose **Run** or **Debug** on any task row to start a new build from the same project folder. Select task rows with **Ctrl-click** (**Cmd-click** on macOS) or **Shift-click** for a range, then right-click a selected row and choose **Force Rerun**. This starts one build and forces the selected tasks to run. Up-to-date dependencies reuse their cached results.
 
@@ -22,9 +22,13 @@ Task-backed inputs have separate **Tasks** and product tabs. **Products** shows 
 
 When a YABuild task starts JUnit, expand that task in **Build** to see its test tree. Select a test to see its captured stdout, stderr, and failure stack trace. Threads created by the test share its log while the test is active. Output from threads without a test context, including existing thread pools, appears in the test task's log. The same run is available in the **Run** tool window. If you use a wrapper, point it to a YABuild CLI that emits test events.
 
+Use IDEA's regular **Run** action on a JUnit test class or method, a JUnit package configuration such as **Run All Tests**, or a Java or Kotlin application entry point. In a trusted YABuild project, the run configuration uses **Build with YABuild**. For tests, the bundled CLI builds the test prerequisites and compiles the test sources in a temporary directory. For applications, it builds the owning `jvmJar` and supplies that JAR and its runtime dependencies. IDEA uses its native runner and shows the results in **Run**.
+
+After opening a project or changing dependencies, click **YABuild → Sync**. Sync prepares classpath dependencies and imports the libraries for the main and test source sets into IDEA. This lets IDEA resolve imports and recognize JUnit tests in the editor.
+
 After a build finishes, right-click an individual test in **Build** and choose **Rerun Test**. YABuild runs the test with the current sources and shows its output in a new build. Build dependencies use their normal cache checks. If you use a wrapper, its CLI must support `build --test-id ID //module:task`.
 
-After loading the task list, click ▶ in the editor gutter next to a Groovy or Kotlin task declaration to choose **Run** or **Debug** with the current **Jobs** setting. The menu also works in included scripts. If one line registers several tasks, each task has its own pair of actions labeled with its full path. With **Auto Sync** off, click **Sync** after editing a script to refresh its buttons.
+After loading the task list, click ▶ in the editor gutter next to a Groovy, Kotlin, or YAML task declaration to choose **Run** or **Debug** with the current **Jobs** setting. The menu also works in included configuration files. If one line registers several tasks, each task has its own pair of actions labeled with its full path. With **Auto Sync** off, click **Sync** after editing a file to refresh its buttons.
 
 ## Saved run configurations
 
@@ -48,10 +52,21 @@ Configurations spanning several modules appear under the project root.
 
 ## Edit YABuild scripts
 
-IntelliJ recognizes `yabuild_project.groovy`, `yabuild_module.groovy`,
-`yabuild_project.kts`, and `yabuild_module.kts` as YABuild files. The editor
-highlights their syntax and lets YABuild report script errors when you sync or
-build. Other Groovy and Kotlin files keep their usual file associations.
+IntelliJ opens `yabuild_project.kts` and `yabuild_module.kts` as Kotlin
+scripts. The Kotlin plugin formats them and resolves the appropriate YABuild
+DSL receiver. The editor uses the local or installed wrapper distribution when
+available. **Sync** supplies the classpath reported by the project’s CLI,
+including JARs from `YABUILD_CLASSPATH`. IntelliJ opens
+`yabuild_project.groovy` and `yabuild_module.groovy` with the YABuild editor.
+
+With a locally built wrapper distribution, **Go to Declaration** opens the
+matching sources in the YABuild checkout. For a shared distribution, **Sync**
+caches `yabuild-<version>-sources.zip` and `yabuild-docs.zip` alongside
+the wrapper installation. Older GitHub releases can use their tag archive
+for sources. **YABuild Documentation** in the tool window opens the README
+from the local checkout or the downloaded documentation. Use the optional
+`distributionSourcesUrl` and `distributionDocsUrl` wrapper properties when
+the archives are hosted at different URLs.
 
 Use **Basic Completion** for DSL commands, task inputs, built-in task classes,
 and task paths in calls such as `depends(...)`. Use **Go to Declaration** on
@@ -91,7 +106,7 @@ Both `list -p ROOT` and `build -p ROOT [-j N] //module:task` accept `--events-fi
 | Record type | Fields | Meaning |
 | --- | --- | --- |
 | `protocol` | `version` | First record, currently `1` |
-| `tasks` | `paths`, `declarations`, optional `sourceScopes` | Sorted runnable task paths and known declarations (`file`, one-based `line`). When generated by `list`, the record may also include named source scopes by module path. |
+| `tasks` | `paths`, `declarations`, optional `sourceScopes`, `scriptClasspath`, `moduleDirectories`, and `moduleProjectRoots` | Sorted runnable task paths and known declarations (`file`, one-based `line`). The `list` command also reports source scopes, the CLI's classpath for Kotlin script analysis, and the directories and project roots of included modules where they differ from the main build. |
 | `progress` | `task`, `detail` | Create or update a task row, including during early input preparation |
 | `inputPrepared` | `task`, `field` | An input is ready |
 | `test` | `task`, `kind`, optional `id`, `parentId`, `name`, `suite`, `durationMillis`, `text`, `details`, `stderr`, `selector` | JUnit run boundaries, test and suite lifecycle, and captured output. Test IDs are scoped to a task. A leaf's start event can provide a `selector` for reruns. |

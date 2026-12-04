@@ -13,6 +13,7 @@ import com.github.kostyasha.yabuild.exceptions.YABuildException
 import com.github.kostyasha.yabuild.exceptions.inputFailure
 import java.lang.reflect.Field
 import java.util.ArrayList
+import org.apache.commons.lang3.ClassUtils
 import org.apache.commons.lang3.reflect.FieldUtils
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
@@ -110,7 +111,7 @@ open class SequentialFieldsInitializer(
             if (value.javaClass == targetClass) break
         }
 
-        if (!targetClass.isAssignableFrom(value.javaClass)) {
+        if (!ClassUtils.isAssignable(value.javaClass, targetClass, true)) {
             throw task.inputFailure(field, if (transformedToNull) null else value,
                 source?.let { "Value came from task '$it'" })
         }

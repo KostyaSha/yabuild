@@ -1,5 +1,12 @@
 <idea-plugin>
     <extensions defaultExtensionNs="org.jetbrains.kotlin">
-        <kotlinScriptFilter implementation="com.github.kostyasha.yabuild.idea.YabuildKotlinScriptFilter"/>
+        <scriptDefinitionsSource order="first" implementation="com.github.kostyasha.yabuild.idea.YabuildKotlinScriptDefinitions"/>
     </extensions>
+    <extensions defaultExtensionNs="com.intellij">
+        <completion.contributor language="kotlin" implementationClass="com.github.kostyasha.yabuild.idea.YabuildCompletionContributor"/>
+    </extensions>
+    <projectListeners>
+        <listener class="com.github.kostyasha.yabuild.idea.YabuildKotlinScriptRefresh"
+                  topic="com.github.kostyasha.yabuild.idea.YabuildScriptClasspath$Listener"/>
+    </projectListeners>
 </idea-plugin>

@@ -29,6 +29,7 @@ class CheckIdeaSdk : AbstractTask() {
             listOf("lib"),
             listOf("plugins/java/lib", "plugins/java/lib/modules"),
             listOf("plugins/Kotlin/lib"),
+            listOf("plugins/junit/lib"),
             listOf("plugins/platform-testRunner-plugin/lib/modules")
         )
 

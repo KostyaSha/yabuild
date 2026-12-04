@@ -6,6 +6,7 @@ import com.github.kostyasha.yabuild.dsl.TaskDeclaration
 import com.github.kostyasha.yabuild.logging.BuildEventWriter
 import com.github.kostyasha.yabuild.logging.BuildLogger
 import com.github.kostyasha.yabuild.logging.ConsoleBuildLogger
+import java.io.File
 import java.io.OutputStreamWriter
 import java.nio.file.Files
 import java.nio.file.Path
@@ -32,14 +33,19 @@ open class ListTasksCmd : Runnable {
             Files.newBufferedWriter(path).use { stream ->
                 val events = BuildEventWriter(stream)
                 val configuration = configuration(events)
-                events.tasks(configuration.tasks, configuration.sourceScopes)
+                val scriptClasspath = System.getProperty("java.class.path").split(File.pathSeparator)
+                    .map { File(it).absoluteFile.normalize().invariantSeparatorsPath }.distinct()
+                events.tasks(configuration.tasks, configuration.sourceScopes, scriptClasspath,
+                    configuration.moduleDirectories, configuration.moduleProjectRoots)
             }
         }
     }
 
     private data class Configuration(
         val tasks: Map<String, TaskDeclaration?>,
-        val sourceScopes: Map<String, Collection<SourceScope>>
+        val sourceScopes: Map<String, Collection<SourceScope>>,
+        val moduleDirectories: Map<String, String>,
+        val moduleProjectRoots: Map<String, String>
     )
 
     private fun configuration(logger: BuildLogger): Configuration =
@@ -47,10 +53,22 @@ open class ListTasksCmd : Runnable {
             val scopes = project.moduleRegistry.allModules.toSortedMap()
                 .mapValues { it.value.sourceScopes.values }
                 .filterValues { it.isNotEmpty() }
-            Configuration(project.taskDeclarations(), scopes)
+            val projectRoots = project.moduleRegistry.allModules.toSortedMap()
+                .mapValues { it.value.project.rootModulePath }
+                .filterValues { it != "//" }
+            Configuration(project.taskDeclarations(), scopes, project.moduleDirectories(), projectRoots)
         }
 }
 
 internal fun Project.taskDeclarations(): Map<String, TaskDeclaration?> =
     mGraph.graph.vertexSet().map { it.fullPath }.sorted()
         .associateWith { moduleRegistry.getTaskInstance(it).declaration }
+
+internal fun Project.moduleDirectories(): Map<String, String> {
+    val root = projectDir.absoluteFile.normalize()
+    return moduleRegistry.allModules.toSortedMap().mapNotNull { (path, module) ->
+        val directory = module.dir("").absoluteFile.normalize()
+        if (directory == root.resolve(path.removePrefix("//")).normalize()) null
+        else path to directory.invariantSeparatorsPath
+    }.toMap()
+}

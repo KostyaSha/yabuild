@@ -43,3 +43,5 @@ my-gdsl.*
 test.rb
 
 .yabuild
+
+idea-output

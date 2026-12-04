@@ -31,6 +31,7 @@ class Build {
         this.uri = uri;
         this.root = { label: title, kind: 'build', status: 'Running', children: [] };
         this.rows = new Map();
+        this.tests = new Map();
     }
 
     setTasks(tasks) {
@@ -42,14 +43,22 @@ class Build {
         if (row && this.rows.get(row.label) === row && this.tasks?.has(row.label)) return { root: this.uri, task: row.label };
     }
 
+    targetForTest(node) {
+        if (node?.selector && this.tests.get(node.id) === node && this.tasks?.has(node.task)) {
+            return { root: this.uri, task: node.task, testId: node.selector };
+        }
+    }
+
     accept(event) {
-        if (!event.task || !['progress', 'inputPrepared', 'message', 'finished'].includes(event.type)) return;
+        if (!event.task || !['progress', 'inputPrepared', 'message', 'finished', 'test'].includes(event.type)) return;
         let row = this.rows.get(event.task);
         if (!row) {
-            row = { label: event.task, kind: 'result', status: 'Running', logs: [], source: this.tasks?.get(event.task)?.source };
+            row = { id: 'result:' + event.task, label: event.task, kind: 'result', status: 'Running',
+                logs: [], source: this.tasks?.get(event.task)?.source };
             this.rows.set(event.task, row);
             this.root.children.push(row);
         }
+        if (event.type === 'test') return this.acceptTest(row, event);
         const text = buildLogText(event, this.uri?.fsPath);
         if (text !== undefined) row.logs.push(text);
         if (event.type === 'progress') row.status = event.detail;
@@ -58,6 +67,57 @@ class Build {
             row.finished = true;
         }
         return row;
+    }
+
+    acceptTest(row, event) {
+        const key = id => JSON.stringify([event.task, id]);
+        if (event.kind === 'RUN_FINISHED') {
+            for (const test of this.tests.values()) {
+                if (test.task === event.task && test.status === 'Running') test.status = 'Interrupted';
+            }
+            if (event.text) row.logs.push(event.text);
+            return row;
+        }
+        if (!event.id) return;
+        const id = key(event.id);
+        if (event.kind === 'STARTED') {
+            const parent = this.tests.get(key(event.parentId));
+            const test = { id, task: event.task, label: event.name, selector: event.selector,
+                kind: event.suite ? 'suite' : 'test', logs: [], status: 'Running', parent };
+            this.tests.set(id, test);
+            (parent || row).children ??= [];
+            (parent || row).children.push(test);
+            return test;
+        }
+        const test = this.tests.get(id);
+        if (!test) return;
+        const text = testLogText(event);
+        if (text) test.logs.push(text);
+        if (event.kind === 'FAILED') {
+            for (let node = test; node; node = node.parent) node.status = 'FAIL';
+        } else if (event.kind === 'SKIPPED') {
+            test.status = 'Skipped';
+        } else if (event.kind === 'FINISHED' && test.status === 'Running') {
+            test.status = 'SUCCESS';
+        }
+        return test;
+    }
+
+    interrupt(status) {
+        for (const row of this.rows.values()) {
+            if (!row.finished) row.status = status;
+        }
+        for (const test of this.tests.values()) {
+            if (test.status === 'Running') test.status = status;
+        }
+    }
+}
+
+function testLogText(event) {
+    if (event.kind === 'OUTPUT') return event.text;
+    if (event.kind === 'FAILED' || event.kind === 'SKIPPED') {
+        const text = event.details || event.text;
+        return text && (text.endsWith('\n') ? text : text + '\n');
     }
 }
 
@@ -73,6 +133,7 @@ function buildLogText(event, directory) {
             : event.text + ' (' + location + ')';
     }
     if (event.type === 'inputPrepared') return event.text ?? "Prepared input '" + event.field + "'";
+    if (event.type === 'test' && event.kind === 'RUN_FINISHED') return event.text;
 }
 
-module.exports = { taskTree, Build, buildLogText };
+module.exports = { taskTree, Build, buildLogText, testLogText };

@@ -5,7 +5,7 @@ const { SyncQueue, isProjectScript } = require('../src/autoSync');
 
 test('watches project and included scripts within the chosen root', () => {
     const root = path.resolve('project');
-    for (const name of ['yabuild_project.groovy', 'module/yabuild_module.kts', 'shared/tasks.groovy']) {
+    for (const name of ['yabuild_project.groovy', 'module/yabuild_module.kts', 'shared/tasks.groovy', 'shared/tasks.yml']) {
         assert.ok(isProjectScript(root, path.resolve(root, name)));
     }
     for (const name of ['../neighbor/script.groovy', '.yabuild/foo.kts', 'module/target/generated.groovy', 'src/Main.java']) {

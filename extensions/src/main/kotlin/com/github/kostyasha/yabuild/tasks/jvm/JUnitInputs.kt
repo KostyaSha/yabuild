@@ -12,13 +12,14 @@ internal class JUnitInputs(
 ) : ProductsProvider(owner, mutableListOf()) {
     override fun build(): ProductsProvider {
         val fingerprints = HashMap<File, Product>()
+        val module = owner.getModule()
         products = buildList {
             for ((kind, paths) in roots()) {
                 paths.forEachIndexed { index, root ->
                     root.walkTopDown().filter(File::isFile).forEach { file ->
                         val path = file.absoluteFile.normalize()
                         val fingerprint = fingerprints.getOrPut(path) { fingerprintInput(Product.newProduct(path)) }
-                        add(Product.newProduct(path, "$kind[$index]/${path.invariantSeparatorsPath}")
+                        add(Product.newProduct(path, "$kind[$index]/${module.jarInputPath(path)}")
                             .copyFingerprintFrom(fingerprint))
                     }
                 }

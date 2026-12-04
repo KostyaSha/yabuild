@@ -351,7 +351,10 @@ abstract class AbstractTask : TaskParent {
 
         try {
             FileOutputStream(taskFile).use { f ->
-                ObjectOutputStream(f).use { o ->
+                val paths = TaskStatePaths(getModule())
+                object : ObjectOutputStream(f), TaskStatePaths.Stream {
+                    override val statePaths = paths
+                }.use { o ->
                     o.writeObject(currentState)
                     log.debug("Saved state {}", taskFile.getAbsolutePath())
                 }
@@ -371,7 +374,10 @@ abstract class AbstractTask : TaskParent {
         if (!stateFile.exists()) return null
         FileInputStream(stateFile).use { file ->
             val loader = executionLoader ?: javaClass.classLoader
-            val input = object : ObjectInputStream(file) {
+            val paths = TaskStatePaths(getModule())
+            val input = object : ObjectInputStream(file), TaskStatePaths.Stream {
+                override val statePaths = paths
+
                 override fun resolveClass(desc: ObjectStreamClass): Class<*> = try {
                     Class.forName(desc.name, false, loader)
                 } catch (_: ClassNotFoundException) {

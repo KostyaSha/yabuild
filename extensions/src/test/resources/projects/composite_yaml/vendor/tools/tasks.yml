@@ -1,0 +1,10 @@
+sourceScopes:
+  main:
+    java: src/main/java
+tasks:
+  write:
+    type: TextTask
+    depends: ["//aux:ready", "//extra:ready"]
+    inputs:
+      text: "from YAML"
+      fileName: result.txt

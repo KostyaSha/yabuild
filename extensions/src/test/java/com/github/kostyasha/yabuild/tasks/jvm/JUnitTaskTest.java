@@ -28,6 +28,87 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class JUnitTaskTest {
     @Test
+    void preparesAnExternalJUnitRunWithoutExecutingTestsOrReplacingSavedState(
+            @TestResources(subdir = "projects/junit") @TempDir(factory = TempDirResourcesFactory.class)
+            Path project) throws IOException {
+        writeClasspath(project);
+        assertThat(CLI.getCommandLine().execute("build", "-p", project.toString(), "//:test")).isZero();
+        var state = project.resolve(".yabuild/test/.state.bin");
+        var savedState = Files.readAllBytes(state);
+        var source = project.resolve("src/test/java/ExampleTest.java");
+        Files.writeString(source, """
+                import org.junit.jupiter.api.Test;
+                class ExampleTest {
+                    @Test void failsIfRun() { throw new AssertionError("Compilation only"); }
+                }
+                """);
+        var output = project.resolve("ide-run");
+
+        assertThat(CLI.getCommandLine().execute("prepare-test", "-p", project.toString(),
+                "--source", source.toString(), "--output-dir", output.toString())).isZero();
+        assertThat(output.resolve("classes/ExampleTest.class")).isRegularFile();
+        var classpath = new ObjectMapper().readTree(output.resolve("classpath.json").toFile());
+        assertThat(classpath.get(0).asText()).isEqualTo(output.resolve("classes").toString());
+        assertThat(classpath.toString()).contains("src/test/resources", "junit-jupiter-engine");
+        var packageOutput = project.resolve("ide-package-run");
+        assertThat(CLI.getCommandLine().execute("prepare-test", "-p", project.toString(),
+                "--module-dir", project.toString(), "--output-dir", packageOutput.toString())).isZero();
+        assertThat(packageOutput.resolve("classes/ExampleTest.class")).isRegularFile();
+        assertThat(Files.readString(packageOutput.resolve("classpath.json"))).contains("junit-jupiter-engine");
+        var moduleClasspaths = project.resolve("module-classpaths.json");
+        assertThat(CLI.getCommandLine().execute("test-classpaths", "-p", project.toString(),
+                "--output-file", moduleClasspaths.toString())).isZero();
+        var libraries = new ObjectMapper().readTree(moduleClasspaths.toFile()).get("//");
+        assertThat(libraries.toString()).contains("junit-jupiter-engine");
+        for (var library : libraries) {
+            assertThat(Path.of(library.asText())).isNotEqualTo(project.resolve("src/test/resources"));
+        }
+        assertThat(Files.readAllBytes(state)).containsExactly(savedState);
+    }
+
+    @Test
+    void rerunsWhenAJarFromModuleJarsChanges(@TestResources(subdir = "projects/junit")
+            @TempDir(factory = TempDirResourcesFactory.class) Path project) throws IOException {
+        writeClasspath(project);
+        var script = project.resolve("yabuild_module.kts");
+        Files.writeString(script, """
+                import com.github.kostyasha.yabuild.api.AbstractTask
+                import com.github.kostyasha.yabuild.api.Output
+                import com.github.kostyasha.yabuild.api.io.Product
+                import com.github.kostyasha.yabuild.dsl.Task
+                import com.github.kostyasha.yabuild.tasks.jvm.junit
+
+                @Task(version = 1)
+                class LibraryJar : AbstractTask() {
+                    @Output lateinit var jar: Product
+                    override fun doBuild() {
+                        jar = Product.newProduct(getModule().file("module-dependency.jar")).fingerprint()
+                    }
+                }
+
+                tasks {
+                    register("library", LibraryJar::class)
+                    junit("test") {
+                        depends("library")
+                        moduleJars = listOf("library")
+                        classpathFile = "test.classpath"
+                        javaOptions = listOf("-proc:none")
+                    }
+                }
+                """);
+        var dependency = project.resolve("module-dependency.jar");
+        var events = project.resolve("module-jar-events.jsonl");
+        writeFixtureJar(dependency, 1);
+
+        assertThat(testBuild(project, events)).contains("\"task\":\"//:test\",\"result\":\"SUCCESS\"", "\"type\":\"test\"");
+        assertThat(testBuild(project, events)).contains("\"task\":\"//:test\",\"result\":\"UPTODATE\"")
+                .doesNotContain("\"type\":\"test\"");
+        writeFixtureJar(dependency, 2);
+        assertThat(testBuild(project, events)).contains("\"task\":\"//:test\",\"result\":\"SUCCESS\"",
+                "\"type\":\"test\"", "contents changed for 'classpath[", "module-dependency.jar");
+    }
+
+    @Test
     void rerunsTheFullSuiteWhenTestInputsChange(@TestResources(subdir = "projects/junit")
             @TempDir(factory = TempDirResourcesFactory.class) Path project) throws IOException {
         writeClasspath(project);

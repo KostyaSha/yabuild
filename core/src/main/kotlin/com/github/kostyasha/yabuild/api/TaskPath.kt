@@ -1,5 +1,6 @@
 package com.github.kostyasha.yabuild.api
 
+import com.github.kostyasha.yabuild.api.module.Module
 import com.github.kostyasha.yabuild.utils.TaskPathResolver
 
 open class TaskPath(open val taskName: String?, open val path: String?) {
@@ -29,8 +30,9 @@ open class TaskPath(open val taskName: String?, open val path: String?) {
             } else if (parsedRef.path!!.isEmpty()) {
                 combinedPath = context.getFullPath()
             } else if (parsedRef.isAbsolute) {
-                // don't care about context path, ref points absolute
-                combinedPath = TaskPathResolver.normalizePath(parsedRef.path)
+                combinedPath = TaskPathResolver.normalizePath(parsedRef.path)?.let { path ->
+                    (context as? Module)?.project?.qualifyModulePath(path) ?: path
+                }
             } else {
                 combinedPath = TaskPathResolver.normalizePath(context.getFullPath() + "/" + parsedRef.path)
             }

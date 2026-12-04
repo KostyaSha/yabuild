@@ -93,3 +93,26 @@ test('a dependency row targets its own module and build folder even without a de
     const nested = build.accept({ ...event, task: '//lib:test:[inner]' });
     assert.equal(build.targetForRow(nested), undefined);
 });
+
+test('nests JUnit output by task and keeps only the leaf selector for reruns', () => {
+    const root = '/workspace/sample';
+    const build = new Build('tests', root);
+    build.setTasks(new Map([['//:test', {}], ['//lib:test', {}]]));
+    const accept = (kind, fields) => build.accept({ type: 'test', task: '//:test', kind, ...fields });
+    const suite = accept('STARTED', { id: 'group', name: 'Group', suite: true });
+    const testNode = accept('STARTED', { id: 'leaf', parentId: 'group', name: 'Example', selector: '[test:example]' });
+    const other = accept('STARTED', { task: '//lib:test', id: 'leaf', name: 'Example' });
+    accept('OUTPUT', { id: 'leaf', text: 'first\n' });
+    accept('FAILED', { id: 'leaf', text: 'failure', details: 'stack\ntrace' });
+    accept('FINISHED', { id: 'leaf' });
+    accept('FINISHED', { id: 'group' });
+    accept('RUN_FINISHED', {});
+    assert.deepEqual(suite.children, [testNode]);
+    assert.equal(suite.status, 'FAIL');
+    assert.equal(testNode.status, 'FAIL');
+    assert.equal(other.status, 'Running');
+    assert.deepEqual(testNode.logs, ['first\n', 'stack\ntrace\n']);
+    assert.deepEqual(other.logs, []);
+    assert.deepEqual(build.targetForTest(testNode), { root, task: '//:test', testId: '[test:example]' });
+    assert.equal(build.targetForTest(suite), undefined);
+});

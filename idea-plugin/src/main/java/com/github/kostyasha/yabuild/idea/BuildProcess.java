@@ -148,7 +148,6 @@ final class BuildProcess implements AutoCloseable {
                 throw new IOException("YABuild wrapper is not executable: " + wrapper);
             }
             command.setExePath(wrapper.toString());
-            command.withEnvironment("YABUILD_WRAPPER_FALLBACK_JAR", bundledCli().toString());
             if (!options.vmOptions().isEmpty()) {
                 String inherited = command.getEffectiveEnvironment().get("JDK_JAVA_OPTIONS");
                 String vmOptions = options.vmOptions().stream().map(BuildProcess::quoteJavaOption).collect(Collectors.joining(" "));
@@ -163,7 +162,7 @@ final class BuildProcess implements AutoCloseable {
         command.setExePath(jdk == null || jdk.isBlank() ? java : Path.of(jdk, "bin", java).toString());
         command.addParameters(options.vmOptions());
         String extraClasspath = command.getEffectiveEnvironment().get("YABUILD_CLASSPATH");
-        if (!useWrapper && extraClasspath != null && !extraClasspath.isBlank()) {
+        if (extraClasspath != null && !extraClasspath.isBlank()) {
             return command.withParameters("-cp", cli + File.pathSeparator + extraClasspath,
                     "com.github.kostyasha.yabuild.commands.CLI");
         }

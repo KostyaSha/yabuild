@@ -57,6 +57,13 @@ serializable value for outputs saved in incremental state. A `Product`
 describes a file with a destination path and metadata. Incremental file
 inputs can detect changes to content or metadata.
 
+Saved task state records a module-relative path for each `Product` inside
+the project, alongside the original path for older readers. After moving a
+project with its `.yabuild` directories, YABuild resolves those products from
+the new module directory. Products outside the project still use their
+absolute paths. Snapshots written by older versions continue to load and
+retain their original paths until the task saves a new snapshot.
+
 Task extensions can supply a `FieldTransform` to convert an input value to
 the type its task expects and a `FieldChange` to compare the value with
 previously saved state. [Explain a build](../build-explain.md) shows how

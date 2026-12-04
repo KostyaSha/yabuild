@@ -8,7 +8,7 @@ import com.intellij.psi.*
 import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.psi.util.*
 
-mport org.jetbrains.plugins.groovy.lang.psi.api.statements.expressions.GrCommandArgumentList
+import org.jetbrains.plugins.groovy.lang.psi.api.statements.expressions.GrCommandArgumentList
 import org.jetbrains.plugins.groovy.lang.psi.impl.statements.arguments.GrArgumentListImpl
 import org.jetbrains.plugins.groovy.lang.psi.impl.statements.expressions.GrReferenceExpressionImpl
 import org.jetbrains.plugins.groovy.lang.psi.impl.statements.expressions.path.GrMethodCallExpressionImpl
@@ -54,6 +54,9 @@ contributor(ctx) {
 //            doc: 'test')
 }
 
+contributor(context(scope: scriptScope(name: "yabuild_project.groovy"))) {
+    delegatesTo(findClass('com.github.kostyasha.yabuild.dsl.ProjectSpec'))
+}
 
 //synchronized Collection<GrMethodCallExpressionImpl> getTaskClass(PsiClass pageCls) {
 //    PsiField content = pageCls.findFieldByName("taskClass", true)

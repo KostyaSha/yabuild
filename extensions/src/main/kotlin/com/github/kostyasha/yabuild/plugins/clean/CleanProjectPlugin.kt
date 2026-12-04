@@ -12,7 +12,7 @@ import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import org.apache.commons.io.FileUtils
 
 class CleanProjectPlugin(project: Project) : ProjectPlugin(project) {
-    private val root = project.moduleRegistry.getOrCreateModule("//")
+    private val root = project.moduleRegistry.getOrCreateModule(project.rootModulePath)
     private val cleanAll = checkNotNull(root.tasksPlugin.DSL.register("cleanAll", CleanTask::class.java).taskSpec)
 
     init {
